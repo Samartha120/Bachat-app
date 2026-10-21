@@ -41,7 +41,7 @@ Bacchat-ShresthaServices/
 │
 ├── bachat-backend/                            # Standalone Java Spring Boot 3.x Backend
 │   ├── pom.xml                                # Maven build config (Java 21, Spring Boot 3.3.4, JJWT, Validation)
-│   └── src/
+│   └── server/
 │       └── main/
 │           ├── java/com/shrestha/bachat/
 │           │   ├── BachatApplication.java      # Main Application entry point
