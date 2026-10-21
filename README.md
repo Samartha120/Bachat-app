@@ -105,22 +105,23 @@ Bacchat-ShresthaServices/
     │       ├── receivables.tsx                 # Tab 3: Overdue Alert Hub & One-Click Payment Reminders
     │       ├── customers.tsx                   # Tab 4: Corporate Client & Vendor Directory
     │       └── settings.tsx                    # Tab 5: RBAC Role Switcher, Session Token & Audit Trail
-    ├── components/
-    │   ├── HeaderBranding.tsx                  # "Bachat | Shrestha Services" with active role badge
-    │   ├── StatusBadge.tsx                     # Emerald (Paid), Amber (Pending), Red (Overdue)
-    │   ├── MetricCard.tsx                      # FinTech Zinc metric card with micro-trend
-    │   ├── TimeBucketFilter.tsx                # Today | This Week | This Month | This Year pills
-    │   ├── FinancialChart.tsx                  # High-performance GiftedCharts dual bar charts
-    │   └── TransactionRow.tsx                  # Horizontal alignment, status pill & quick settle
-    ├── constants/
-    │   ├── Colors.ts                           # Modern FinTech Slate/Zinc/Emerald/Indigo palette
-    │   └── Config.ts                           # Shrestha Services corporate payment credentials & accounts
-    ├── context/
-    │   ├── AuthContext.tsx                     # Session management, expo-secure-store handles, RBAC state
-    │   └── LedgerContext.tsx                   # Live financial calculations & client balance sync
-    └── services/
-        ├── api.ts                              # SecureStore wrapper + fetch client with Bearer tokens
-        └── mockData.ts                         # Enterprise seed dataset for standalone Expo Go preview
+    └── src/
+        ├── components/
+        │   ├── HeaderBranding.tsx                  # "Bachat | Shrestha Services" with active role badge
+        │   ├── StatusBadge.tsx                     # Emerald (Paid), Amber (Pending), Red (Overdue)
+        │   ├── MetricCard.tsx                      # FinTech Zinc metric card with micro-trend
+        │   ├── TimeBucketFilter.tsx                # Today | This Week | This Month | This Year pills
+        │   ├── FinancialChart.tsx                  # High-performance GiftedCharts dual bar charts
+        │   └── TransactionRow.tsx                  # Horizontal alignment, status pill & quick settle
+        ├── constants/
+        │   ├── Colors.ts                           # Modern FinTech Slate/Zinc/Emerald/Indigo palette
+        │   └── Config.ts                           # Shrestha Services corporate payment credentials & accounts
+        ├── context/
+        │   ├── AuthContext.tsx                     # Session management, expo-secure-store handles, RBAC state
+        │   └── LedgerContext.tsx                   # Live financial calculations & client balance sync
+        └── services/
+            ├── api.ts                              # SecureStore wrapper + fetch client with Bearer tokens
+            └── mockData.ts                         # Enterprise seed dataset for standalone Expo Go preview
 ```
 
 ---
