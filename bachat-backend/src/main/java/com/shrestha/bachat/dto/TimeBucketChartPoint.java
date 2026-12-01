@@ -16,6 +16,7 @@ public class TimeBucketChartPoint {
     private BigDecimal income;
     private BigDecimal expense;
     private BigDecimal net;
+    private BigDecimal surplus;
     private double chartIncomeValue;
     private double chartExpenseValue;
 }

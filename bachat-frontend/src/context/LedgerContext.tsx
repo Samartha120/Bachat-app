@@ -9,6 +9,12 @@ import {
 } from '@/services/mockData';
 import { useAuth } from './AuthContext';
 import { transactionsApi, customersApi, ledgerApi, auditLogsApi } from '@/services/api';
+import {
+  extractLocalHour,
+  getDaySlotIndexFromHour,
+  getLocalDateYmd,
+  parseLocalYmd,
+} from '@/utils/dateTime';
 import { Alert } from 'react-native';
 
 export type TimeBucket = 'TODAY' | 'THIS_WEEK' | 'THIS_MONTH' | 'THIS_YEAR';
@@ -37,7 +43,9 @@ interface LedgerContextType {
   chartData: {
     incomeData: ChartDataPoint[];
     expenseData: ChartDataPoint[];
+    surplusData: ChartDataPoint[];
   };
+  openingSurplus: number;
   addTransaction: (tx: Omit<TransactionModel, 'id' | 'createdAt' | 'formattedAmount'>) => Promise<boolean>;
   deleteTransaction: (id: number) => Promise<boolean>;
   markAsPaid: (id: number) => Promise<boolean>;
@@ -45,6 +53,7 @@ interface LedgerContextType {
   updateCustomer: (id: number, data: Partial<CustomerModel>) => Promise<boolean>;
   toggleCustomerActive: (id: number) => Promise<boolean>;
   refreshData: () => Promise<void>;
+  syncData: () => Promise<void>;
   isRefreshing: boolean;
 }
 
@@ -52,46 +61,48 @@ const LedgerContext = createContext<LedgerContextType | undefined>(undefined);
 
 export const LedgerProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, isAdmin, isLocked } = useAuth();
-  const [timeBucket, setTimeBucket] = useState<TimeBucket>('THIS_MONTH');
+  const [timeBucket, setTimeBucket] = useState<TimeBucket>('TODAY');
   const [transactions, setTransactions] = useState<TransactionModel[]>(INITIAL_TRANSACTIONS);
   const [customers, setCustomers] = useState<CustomerModel[]>(INITIAL_CUSTOMERS);
   const [auditLogs, setAuditLogs] = useState<AuditLogModel[]>(INITIAL_AUDIT_LOGS);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [serverSummary, setServerSummary] = useState<any>(null);
+  const requestSeqRef = React.useRef(0);
 
   // Fetch real data from PostgreSQL backend whenever user is authenticated & app unlocked
   const loadDataFromBackend = useCallback(async () => {
     if (isLocked || !user) return;
+    const reqId = ++requestSeqRef.current;
 
     try {
       // 1. Load Customers from PostgreSQL
       const custData = await customersApi.getAll(false);
-      if (Array.isArray(custData)) {
+      if (reqId === requestSeqRef.current && Array.isArray(custData)) {
         setCustomers(custData);
       }
 
       // 2. Load Transactions from PostgreSQL
       const txData = await transactionsApi.getRecent();
-      if (Array.isArray(txData)) {
+      if (reqId === requestSeqRef.current && Array.isArray(txData)) {
         setTransactions(txData);
       }
 
-      // 3. Load Ledger Summary from Backend Engine
+      // 3. Load Ledger Summary from Backend Engine for exact local date & bucket
       try {
-        const summary = await ledgerApi.getSummary(timeBucket);
-        if (summary) {
+        const summary = await ledgerApi.getSummary(timeBucket, getLocalDateYmd());
+        if (reqId === requestSeqRef.current && summary) {
           setServerSummary(summary);
         }
-      } catch {}
+      } catch { }
 
       // 4. Load Audit Logs (Office Admin only)
       if (isAdmin) {
         try {
           const logs = await auditLogsApi.getRecent();
-          if (Array.isArray(logs)) {
+          if (reqId === requestSeqRef.current && Array.isArray(logs)) {
             setAuditLogs(logs);
           }
-        } catch {}
+        } catch { }
       }
     } catch (e) {
       console.warn('Backend sync note: Using cached records while reconnecting...', e);
@@ -99,16 +110,22 @@ export const LedgerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, [isLocked, user, isAdmin, timeBucket]);
 
   useEffect(() => {
+    if (isLocked || !user) {
+      setServerSummary(null);
+      return;
+    }
     loadDataFromBackend();
-  }, [loadDataFromBackend]);
+  }, [loadDataFromBackend, isLocked, user]);
 
-  // Synchronize overdue status dynamically based on current date
+  // Synchronize overdue status dynamically based on current local date
   useEffect(() => {
-    const today = new Date().toISOString().split('T')[0];
+    const today = getLocalDateYmd();
     setTransactions(prev =>
       prev.map(t => {
         if (t.status === 'PENDING' && t.dueDate && t.dueDate < today) {
-          const days = Math.floor((new Date(today).getTime() - new Date(t.dueDate).getTime()) / (1000 * 3600 * 24));
+          const days = Math.floor(
+            (parseLocalYmd(today).getTime() - parseLocalYmd(t.dueDate).getTime()) / (1000 * 3600 * 24)
+          );
           return {
             ...t,
             status: 'OVERDUE',
@@ -120,18 +137,23 @@ export const LedgerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     );
   }, []);
 
-  // Filter transactions based on selected Time Bucket
+  // Gate serverSummary strictly to the active timeBucket so switches never show stale charts
+  const activeSummary = useMemo(() => {
+    return serverSummary && serverSummary.timeBucket === timeBucket ? serverSummary : null;
+  }, [serverSummary, timeBucket]);
+
+  // Filter transactions based on selected Time Bucket (strictly local calendar)
   const filteredTransactions = useMemo(() => {
     const now = new Date();
-    const todayStr = now.toISOString().split('T')[0];
+    const todayStr = getLocalDateYmd(now);
 
     return transactions.filter(t => {
-      const txDate = new Date(t.transactionDate);
+      const txDate = parseLocalYmd(t.transactionDate);
       if (timeBucket === 'TODAY') {
-        return t.transactionDate === todayStr;
+        return (t.transactionDate || '').slice(0, 10) === todayStr;
       }
       if (timeBucket === 'THIS_WEEK') {
-        const startOfWeek = new Date(now);
+        const startOfWeek = new Date(now.getFullYear(), now.getMonth(), now.getDate());
         const day = startOfWeek.getDay() || 7;
         startOfWeek.setDate(startOfWeek.getDate() - day + 1);
         startOfWeek.setHours(0, 0, 0, 0);
@@ -157,48 +179,48 @@ export const LedgerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Key Aggregation Metrics from PostgreSQL transactions
   const totalIncome = useMemo(() => {
-    if (serverSummary && serverSummary.totalIncome !== undefined) {
-      return Number(serverSummary.totalIncome);
+    if (activeSummary && activeSummary.totalIncome !== undefined) {
+      return Number(activeSummary.totalIncome);
     }
     return filteredTransactions
       .filter(t => t.type === 'INCOME')
       .reduce((sum, t) => sum + Number(t.amount || 0), 0);
-  }, [filteredTransactions, serverSummary]);
+  }, [filteredTransactions, activeSummary]);
 
   const totalExpenses = useMemo(() => {
-    if (serverSummary && serverSummary.totalExpenses !== undefined) {
-      return Number(serverSummary.totalExpenses);
+    if (activeSummary && activeSummary.totalExpenses !== undefined) {
+      return Number(activeSummary.totalExpenses);
     }
     return filteredTransactions
       .filter(t => t.type === 'EXPENSE')
       .reduce((sum, t) => sum + Number(t.amount || 0), 0);
-  }, [filteredTransactions, serverSummary]);
+  }, [filteredTransactions, activeSummary]);
 
   const netMargin = useMemo(() => {
-    if (serverSummary && serverSummary.netMargin !== undefined) {
-      return Number(serverSummary.netMargin);
+    if (activeSummary && activeSummary.netMargin !== undefined) {
+      return Number(activeSummary.netMargin);
     }
     return totalIncome - totalExpenses;
-  }, [totalIncome, totalExpenses, serverSummary]);
+  }, [totalIncome, totalExpenses, activeSummary]);
 
   // Aging receivables (All pending & overdue income across all time)
   const agingReceivables = useMemo(() => {
-    if (serverSummary && serverSummary.agingReceivables !== undefined) {
-      return Number(serverSummary.agingReceivables);
+    if (activeSummary && activeSummary.agingReceivables !== undefined) {
+      return Number(activeSummary.agingReceivables);
     }
     return transactions
       .filter(t => t.type === 'INCOME' && (t.status === 'PENDING' || t.status === 'OVERDUE'))
       .reduce((sum, t) => sum + Number(t.amount || 0), 0);
-  }, [transactions, serverSummary]);
+  }, [transactions, activeSummary]);
 
   const overdueReceivables = useMemo(() => {
-    if (serverSummary && serverSummary.totalReceivablesOverdue !== undefined) {
-      return Number(serverSummary.totalReceivablesOverdue);
+    if (activeSummary && activeSummary.totalReceivablesOverdue !== undefined) {
+      return Number(activeSummary.totalReceivablesOverdue);
     }
     return transactions
       .filter(t => t.type === 'INCOME' && t.status === 'OVERDUE')
       .reduce((sum, t) => sum + Number(t.amount || 0), 0);
-  }, [transactions, serverSummary]);
+  }, [transactions, activeSummary]);
 
   const overdueTransactions = useMemo(() => {
     return transactions.filter(t => t.status === 'OVERDUE');
@@ -208,79 +230,124 @@ export const LedgerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return transactions.filter(t => t.status === 'PENDING');
   }, [transactions]);
 
-  // Chart Data Preparation tailored for react-native-gifted-charts
-  const chartData = useMemo(() => {
-    if (serverSummary && Array.isArray(serverSummary.chartPoints) && serverSummary.chartPoints.length > 0) {
-      return {
-        incomeData: serverSummary.chartPoints.map((p: any) => ({
-          label: p.label,
-          value: Math.round(Number(p.income || 0)),
-        })),
-        expenseData: serverSummary.chartPoints.map((p: any) => ({
-          label: p.label,
-          value: Math.round(Number(p.expense || 0)),
-        })),
-      };
+  // Prior cumulative cash surplus carried into the selected period
+  const openingSurplus = useMemo(() => {
+    if (activeSummary && activeSummary.openingSurplus !== undefined && activeSummary.openingSurplus !== null) {
+      return Number(activeSummary.openingSurplus);
     }
+    const now = new Date();
+    const todayStr = getLocalDateYmd(now);
 
-    if (timeBucket === 'TODAY') {
-      const inc = totalIncome;
-      const exp = totalExpenses;
-      return {
-        incomeData: [
-          { label: 'Morning', value: Math.round(inc * 0.4) },
-          { label: 'Afternoon', value: Math.round(inc * 0.35) },
-          { label: 'Evening', value: Math.round(inc * 0.25) },
-        ],
-        expenseData: [
-          { label: 'Morning', value: Math.round(exp * 0.3) },
-          { label: 'Afternoon', value: Math.round(exp * 0.45) },
-          { label: 'Evening', value: Math.round(exp * 0.25) },
-        ],
-      };
-    }
-
+    let bucketStartStr = todayStr;
     if (timeBucket === 'THIS_WEEK') {
+      const startOfWeek = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const day = startOfWeek.getDay() || 7;
+      startOfWeek.setDate(startOfWeek.getDate() - day + 1);
+      bucketStartStr = getLocalDateYmd(startOfWeek);
+    } else if (timeBucket === 'THIS_MONTH') {
+      bucketStartStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+    } else if (timeBucket === 'THIS_YEAR') {
+      bucketStartStr = `${now.getFullYear()}-01-01`;
+    }
+
+    return transactions
+      .filter(t => (t.transactionDate || '').slice(0, 10) < bucketStartStr)
+      .reduce(
+        (sum, t) => sum + (t.type === 'INCOME' ? Number(t.amount || 0) : -Number(t.amount || 0)),
+        0
+      );
+  }, [transactions, timeBucket, activeSummary]);
+
+  // Chart Data Preparation: uses live backend aggregations or real transaction grouping
+  const chartData = useMemo(() => {
+    let incomeData: ChartDataPoint[] = [];
+    let expenseData: ChartDataPoint[] = [];
+    let backendSurplus: number[] | null = null;
+
+    if (activeSummary && Array.isArray(activeSummary.chartPoints) && activeSummary.chartPoints.length > 0) {
+      incomeData = activeSummary.chartPoints.map((p: any) => ({
+        label: p.label,
+        value: Math.round(Number(p.income || 0)),
+      }));
+      expenseData = activeSummary.chartPoints.map((p: any) => ({
+        label: p.label,
+        value: Math.round(Number(p.expense || 0)),
+      }));
+      if (activeSummary.chartPoints.every((p: any) => p.surplus !== undefined && p.surplus !== null)) {
+        backendSurplus = activeSummary.chartPoints.map((p: any) => Math.round(Number(p.surplus)));
+      }
+    } else if (timeBucket === 'TODAY') {
+      const slots = [
+        { label: 'Morning', inc: 0, exp: 0 },
+        { label: 'Midday', inc: 0, exp: 0 },
+        { label: 'Afternoon', inc: 0, exp: 0 },
+        { label: 'Evening', inc: 0, exp: 0 },
+      ];
+      filteredTransactions.forEach(t => {
+        const hour = extractLocalHour(t.createdAt, 12);
+        const idx = getDaySlotIndexFromHour(hour);
+        if (t.type === 'INCOME') slots[idx].inc += Number(t.amount || 0);
+        else slots[idx].exp += Number(t.amount || 0);
+      });
+      incomeData = slots.map(s => ({ label: s.label, value: Math.round(s.inc) }));
+      expenseData = slots.map(s => ({ label: s.label, value: Math.round(s.exp) }));
+    } else if (timeBucket === 'THIS_WEEK') {
       const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-      return {
-        incomeData: days.map((day, idx) => ({
-          label: day,
-          value: Math.round((totalIncome / 7) * (0.6 + (idx % 3) * 0.35)),
-        })),
-        expenseData: days.map((day, idx) => ({
-          label: day,
-          value: Math.round((totalExpenses / 7) * (0.5 + ((idx + 1) % 4) * 0.3)),
-        })),
-      };
-    }
-
-    if (timeBucket === 'THIS_YEAR') {
+      const slots = days.map(label => ({ label, inc: 0, exp: 0 }));
+      filteredTransactions.forEach(t => {
+        const jsDay = parseLocalYmd(t.transactionDate).getDay();
+        const idx = jsDay === 0 ? 6 : jsDay - 1;
+        if (t.type === 'INCOME') slots[idx].inc += Number(t.amount || 0);
+        else slots[idx].exp += Number(t.amount || 0);
+      });
+      incomeData = slots.map(s => ({ label: s.label, value: Math.round(s.inc) }));
+      expenseData = slots.map(s => ({ label: s.label, value: Math.round(s.exp) }));
+    } else if (timeBucket === 'THIS_YEAR') {
       const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-      return {
-        incomeData: months.map((m, idx) => ({
-          label: m,
-          value: Math.round((totalIncome / 12) * (0.5 + (idx % 5) * 0.25)),
-        })),
-        expenseData: months.map((m, idx) => ({
-          label: m,
-          value: Math.round((totalExpenses / 12) * (0.4 + ((idx + 2) % 4) * 0.3)),
-        })),
-      };
+      const slots = months.map(label => ({ label, inc: 0, exp: 0 }));
+      filteredTransactions.forEach(t => {
+        const m = parseLocalYmd(t.transactionDate).getMonth();
+        if (m >= 0 && m < 12) {
+          if (t.type === 'INCOME') slots[m].inc += Number(t.amount || 0);
+          else slots[m].exp += Number(t.amount || 0);
+        }
+      });
+      incomeData = slots.map(s => ({ label: s.label, value: Math.round(s.inc) }));
+      expenseData = slots.map(s => ({ label: s.label, value: Math.round(s.exp) }));
+    } else {
+      const now = new Date();
+      const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+      const weekSize = Math.max(1, Math.floor(daysInMonth / 4));
+      const slots = ['W1', 'W2', 'W3', 'W4'].map(label => ({ label, inc: 0, exp: 0 }));
+      filteredTransactions.forEach(t => {
+        const dayOfMonth = parseLocalYmd(t.transactionDate).getDate();
+        const idx = Math.min(3, Math.floor((dayOfMonth - 1) / weekSize));
+        if (t.type === 'INCOME') slots[idx].inc += Number(t.amount || 0);
+        else slots[idx].exp += Number(t.amount || 0);
+      });
+      incomeData = slots.map(s => ({ label: s.label, value: Math.round(s.inc) }));
+      expenseData = slots.map(s => ({ label: s.label, value: Math.round(s.exp) }));
     }
 
-    // Default: THIS_MONTH (4 Weeks)
-    const weeks = ['W1', 'W2', 'W3', 'W4'];
-    return {
-      incomeData: weeks.map((w, idx) => ({
-        label: w,
-        value: Math.round((totalIncome / 4) * (0.7 + (idx % 2) * 0.4)),
-      })),
-      expenseData: weeks.map((w, idx) => ({
-        label: w,
-        value: Math.round((totalExpenses / 4) * (0.6 + ((idx + 1) % 3) * 0.35)),
-      })),
-    };
-  }, [timeBucket, totalIncome, totalExpenses, serverSummary]);
+    // Build day-to-day running surplus progression across all slots in this period
+    let running = Math.round(openingSurplus);
+    const surplusData: ChartDataPoint[] = incomeData.map((incPoint, i) => {
+      if (backendSurplus && backendSurplus[i] !== undefined) {
+        return {
+          label: incPoint.label,
+          value: backendSurplus[i],
+        };
+      }
+      const expVal = expenseData[i]?.value || 0;
+      running += incPoint.value - expVal;
+      return {
+        label: incPoint.label,
+        value: running,
+      };
+    });
+
+    return { incomeData, expenseData, surplusData };
+  }, [timeBucket, filteredTransactions, activeSummary, openingSurplus]);
 
   // Recalculate customer balances whenever transactions change
   useEffect(() => {
@@ -322,7 +389,7 @@ export const LedgerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
       if (created && created.id) {
         setTransactions(prev => [created, ...prev]);
-        loadDataFromBackend();
+        await loadDataFromBackend();
         return true;
       }
     } catch (e: any) {
@@ -330,13 +397,15 @@ export const LedgerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
 
     // Optimistic fallback
-    const today = new Date().toISOString().split('T')[0];
+    const today = getLocalDateYmd();
     let status = txData.status;
     let daysOverdue: number | undefined;
 
     if (status === 'PENDING' && txData.dueDate && txData.dueDate < today) {
       status = 'OVERDUE';
-      daysOverdue = Math.floor((new Date(today).getTime() - new Date(txData.dueDate).getTime()) / (1000 * 3600 * 24));
+      daysOverdue = Math.floor(
+        (parseLocalYmd(today).getTime() - parseLocalYmd(txData.dueDate).getTime()) / (1000 * 3600 * 24)
+      );
     }
 
     const newTx: TransactionModel = {
@@ -369,7 +438,7 @@ export const LedgerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
 
     setTransactions(prev => prev.filter(t => t.id !== id));
-    loadDataFromBackend();
+    await loadDataFromBackend();
     return true;
   };
 
@@ -380,7 +449,7 @@ export const LedgerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setTransactions(prev =>
           prev.map(t => (t.id === id ? { ...t, status: 'PAID', daysOverdue: undefined } : t))
         );
-        loadDataFromBackend();
+        await loadDataFromBackend();
         return true;
       }
     } catch (e: any) {
@@ -487,6 +556,7 @@ export const LedgerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         overdueTransactions,
         pendingTransactions,
         chartData,
+        openingSurplus,
         addTransaction,
         deleteTransaction,
         markAsPaid,
@@ -494,6 +564,7 @@ export const LedgerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         updateCustomer,
         toggleCustomerActive,
         refreshData,
+        syncData: loadDataFromBackend,
         isRefreshing,
       }}>
       {children}

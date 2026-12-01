@@ -222,9 +222,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return { success: true };
       }
 
-      return { success: false, message: 'Authentication failed.' };
+      return { success: false, message: 'Sign in failed.' };
     } catch (e: any) {
-      return { success: false, message: e?.message || 'Invalid handler credentials.' };
+      return { success: false, message: e?.message || 'Invalid email or password.' };
     }
   };
 
@@ -325,7 +325,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     try {
       const authResult = await LocalAuthentication.authenticateAsync({
-        promptMessage: 'Unlock Bachat Financial Vault',
+        promptMessage: 'Unlock Bachat',
         fallbackLabel: 'Use Security PIN',
         cancelLabel: 'Cancel',
         disableDeviceFallback: false,

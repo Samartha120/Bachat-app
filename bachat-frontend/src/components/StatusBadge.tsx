@@ -1,8 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Palette } from '@/constants/Colors';
-import { Design } from '@/constants/Design';
+import { usePreferences } from '@/context/PreferencesContext';
 
 interface StatusBadgeProps {
   status: 'PAID' | 'PENDING' | 'OVERDUE';
@@ -11,28 +10,30 @@ interface StatusBadgeProps {
 }
 
 export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, daysOverdue, size = 'medium' }) => {
-  let bg = Palette.emeraldMuted;
-  let fg = Palette.emerald;
+  const { colors, t } = usePreferences();
+
+  let bg: string = colors.primaryWash;
+  let fg: string = colors.success;
   let iconName: keyof typeof Ionicons.glyphMap = 'checkmark-circle';
-  let label = 'PAID';
+  let label = t('paid');
 
   if (status === 'PENDING') {
-    bg = Palette.amberMuted;
-    fg = Palette.amber;
+    bg = colors.warningWash;
+    fg = colors.warning;
     iconName = 'time-outline';
-    label = 'PENDING';
+    label = t('pending');
   } else if (status === 'OVERDUE') {
-    bg = Palette.roseMuted;
-    fg = Palette.rose;
+    bg = colors.dangerWash;
+    fg = colors.error;
     iconName = 'alert-circle';
-    label = daysOverdue ? `OVERDUE (${daysOverdue}d)` : 'OVERDUE';
+    label = daysOverdue ? `${t('overdue')} (${daysOverdue}d)` : t('overdue');
   }
 
   const isSmall = size === 'small';
 
   return (
     <View style={[styles.badge, { backgroundColor: bg }, isSmall && styles.badgeSmall]}>
-      <Ionicons name={iconName} size={isSmall ? 10 : 12} color={fg} style={{ marginRight: 4 }} />
+      <Ionicons name={iconName} size={isSmall ? 11 : 13} color={fg} style={{ marginRight: 4 }} />
       <Text style={[styles.text, { color: fg }, isSmall && styles.textSmall]}>{label}</Text>
     </View>
   );
@@ -42,23 +43,22 @@ const styles = StyleSheet.create({
   badge: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: Design.radius.sm,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 6,
     alignSelf: 'flex-start',
   },
   badgeSmall: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 5,
   },
   text: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.5,
+    fontSize: 12,
+    fontWeight: '600',
   },
   textSmall: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '600',
   },
 });

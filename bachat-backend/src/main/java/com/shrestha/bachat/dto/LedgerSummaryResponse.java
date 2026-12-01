@@ -22,6 +22,7 @@ public class LedgerSummaryResponse {
     private BigDecimal totalIncome;
     private BigDecimal totalExpenses;
     private BigDecimal netMargin;
+    private BigDecimal openingSurplus;
     private BigDecimal agingReceivables;
     private BigDecimal totalReceivablesOverdue;
     

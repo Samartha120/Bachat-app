@@ -1,10 +1,8 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Palette } from '@/constants/Colors';
 import { useAuth } from '@/context/AuthContext';
-import { LinearGradient } from 'expo-linear-gradient';
-import { Design } from '@/constants/Design';
+import { usePreferences } from '@/context/PreferencesContext';
 
 interface HeaderBrandingProps {
   subtitle?: string;
@@ -16,30 +14,31 @@ export const HeaderBranding: React.FC<HeaderBrandingProps> = ({
   showRoleBadge = true,
 }) => {
   const { user, isAdmin, lockApp } = useAuth();
+  const { colors, t } = usePreferences();
 
   return (
     <View style={styles.container}>
       <View style={styles.titleRow}>
         <View style={styles.brandGroup}>
-          <LinearGradient
-            colors={[Design.color.primaryBright, Design.color.primary]}
-            style={styles.logoBadge}
+          <View
+            style={[
+              styles.logoBadge,
+              { backgroundColor: colors.elevated, borderColor: colors.borderStrong },
+            ]}
           >
-            <Ionicons name="wallet" size={17} color="#FFFFFF" />
-          </LinearGradient>
-          <View>
+            <Ionicons name="wallet-outline" size={18} color={colors.text} />
+          </View>
+          <View style={{ flexShrink: 1 }}>
             <View style={styles.nameRow}>
-              <Text style={styles.brandTitle}>Bachat</Text>
-              <Text style={styles.brandSeparator}>/</Text>
-              <Text style={styles.companyName}>SHRESTHA SERVICES</Text>
-            </View>
-            {subtitle ? (
-              <Text style={styles.subtitle}>{subtitle}</Text>
-            ) : (
-              <Text style={styles.subtitle}>
-                {user?.fullName ? `${user.fullName}` : 'Khata & Digital Cashbook'}
+              <Text style={[styles.brandTitle, { color: colors.text }]}>Bachat</Text>
+              <Text style={[styles.brandSeparator, { color: colors.textMuted }]}>•</Text>
+              <Text style={[styles.companyName, { color: colors.textSecondary }]} numberOfLines={1}>
+                {t('companyName')}
               </Text>
-            )}
+            </View>
+            <Text style={[styles.subtitle, { color: colors.textMuted }]} numberOfLines={1}>
+              {subtitle || (user?.fullName ? user.fullName : t('appTagline'))}
+            </Text>
           </View>
         </View>
 
@@ -48,34 +47,31 @@ export const HeaderBranding: React.FC<HeaderBrandingProps> = ({
             <View
               style={[
                 styles.roleBadge,
-                { backgroundColor: isAdmin ? 'rgba(16, 185, 129, 0.12)' : 'rgba(245, 158, 11, 0.12)' },
+                { backgroundColor: colors.surface, borderColor: colors.border },
               ]}
             >
               <View
                 style={[
                   styles.roleDot,
-                  { backgroundColor: isAdmin ? '#10B981' : '#F59E0B' },
+                  { backgroundColor: isAdmin ? colors.success : colors.warning },
                 ]}
               />
-              <Text
-                style={[
-                  styles.roleText,
-                  { color: isAdmin ? '#10B981' : '#F59E0B' },
-                ]}
-              >
-                {isAdmin ? 'HANDLER' : 'STAFF'}
+              <Text style={[styles.roleText, { color: colors.textSecondary }]}>
+                {isAdmin ? t('roleAdmin') : t('roleStaff')}
               </Text>
             </View>
           )}
 
-          {/* Instant 1-Tap Lock Button */}
           <TouchableOpacity
-            style={styles.lockButton}
+            style={[
+              styles.lockButton,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
             onPress={lockApp}
             activeOpacity={0.7}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           >
-            <Ionicons name="lock-closed" size={15} color="#94A3B8" />
+            <Ionicons name="lock-closed-outline" size={16} color={colors.textSecondary} />
           </TouchableOpacity>
         </View>
       </View>
@@ -85,31 +81,30 @@ export const HeaderBranding: React.FC<HeaderBrandingProps> = ({
 
 const styles = StyleSheet.create({
   container: {
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 8,
+    paddingHorizontal: 20,
+    paddingTop: 14,
+    paddingBottom: 10,
     backgroundColor: 'transparent',
   },
   titleRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 12,
   },
   brandGroup: {
     flexDirection: 'row',
     alignItems: 'center',
+    flex: 1,
   },
   logoBadge: {
-    width: 34,
-    height: 34,
-    borderRadius: 9,
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    borderWidth: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: 10,
-    shadowColor: Design.color.primaryBright,
-    shadowOpacity: 0.25,
-    shadowRadius: 6,
-    elevation: 3,
+    marginRight: 12,
   },
   nameRow: {
     flexDirection: 'row',
@@ -118,58 +113,52 @@ const styles = StyleSheet.create({
   brandTitle: {
     fontSize: 19,
     fontWeight: '700',
-    color: '#F8FAFC',
     letterSpacing: -0.3,
   },
   brandSeparator: {
     marginHorizontal: 6,
-    color: Design.color.primaryBright,
-    fontSize: 10,
+    fontSize: 12,
   },
   companyName: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '700',
-    color: Design.color.textSecondary,
-    letterSpacing: 0.8,
+    letterSpacing: 0.6,
+    flexShrink: 1,
   },
   subtitle: {
-    fontSize: 11,
-    color: '#64748B',
-    marginTop: 1,
+    fontSize: 13,
+    marginTop: 2,
     fontWeight: '500',
   },
   actionsRight: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 10,
   },
   roleBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 8,
-    paddingVertical: 3.5,
-    borderRadius: 20,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
   },
   roleDot: {
     width: 6,
     height: 6,
     borderRadius: 3,
-    marginRight: 5,
+    marginRight: 6,
   },
   roleText: {
-    fontSize: 9,
-    fontWeight: '800',
-    letterSpacing: 0.5,
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.4,
   },
   lockButton: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
-    backgroundColor: '#0F172A',
+    width: 36,
+    height: 36,
+    borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#1E293B',
     justifyContent: 'center',
     alignItems: 'center',
   },

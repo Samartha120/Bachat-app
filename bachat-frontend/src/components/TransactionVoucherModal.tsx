@@ -10,12 +10,11 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { TransactionModel } from '@/services/mockData';
-import { Palette } from '@/constants/Colors';
 import { CONFIG } from '@/constants/Config';
 import { StatusBadge } from './StatusBadge';
 import { useAuth } from '@/context/AuthContext';
 import { useLedger } from '@/context/LedgerContext';
-import { Design } from '@/constants/Design';
+import { usePreferences } from '@/context/PreferencesContext';
 
 interface TransactionVoucherModalProps {
   visible: boolean;
@@ -30,6 +29,7 @@ export const TransactionVoucherModal: React.FC<TransactionVoucherModalProps> = (
 }) => {
   const { isAdmin } = useAuth();
   const { markAsPaid, deleteTransaction } = useLedger();
+  const { colors, t } = usePreferences();
 
   if (!transaction) return null;
 
@@ -38,38 +38,37 @@ export const TransactionVoucherModal: React.FC<TransactionVoucherModalProps> = (
   const handleShareReceipt = async () => {
     try {
       const message =
-        `📄 *SHRESTHA SERVICES - OFFICIAL BACHAT VOUCHER*\n` +
-        `━━━━━━━━━━━━━━━━━━━━\n` +
-        `• *Voucher Ref:* ${transaction.paymentReference || 'TX-' + transaction.id}\n` +
-        `• *Date:* ${transaction.transactionDate}\n` +
-        `• *Party:* ${transaction.customerName || 'Office Operational'}\n` +
-        `• *Category:* ${transaction.category}\n` +
-        `• *Amount:* ${isIncome ? '+' : '-'} ${transaction.formattedAmount}\n` +
-        `• *Status:* ${transaction.status}\n` +
-        (transaction.dueDate ? `• *Due Date:* ${transaction.dueDate}\n` : '') +
-        (transaction.notes ? `• *Notes:* ${transaction.notes}\n` : '') +
-        `━━━━━━━━━━━━━━━━━━━━\n` +
-        `*Accounts Desk:* ${CONFIG.PAYMENT_INFO.OFFICE_CONTACT}\n` +
-        `*Email:* ${CONFIG.PAYMENT_INFO.OFFICE_EMAIL}\n` +
-        `_Generated via Bachat Core Engine_`;
+        `SHRESTHA SERVICES — PAYMENT RECEIPT\n` +
+        `----------------------------------------\n` +
+        `Reference: ${transaction.paymentReference || 'TX-' + transaction.id}\n` +
+        `Date: ${transaction.transactionDate}\n` +
+        `Client / Party: ${transaction.customerName || 'General Office'}\n` +
+        `Category: ${transaction.category}\n` +
+        `Amount: ${isIncome ? '+' : '-'} ${transaction.formattedAmount}\n` +
+        `Status: ${transaction.status}\n` +
+        (transaction.dueDate ? `Due Date: ${transaction.dueDate}\n` : '') +
+        (transaction.notes ? `Notes: ${transaction.notes}\n` : '') +
+        `----------------------------------------\n` +
+        `Accounts Desk: ${CONFIG.PAYMENT_INFO.OFFICE_CONTACT}\n` +
+        `Email: ${CONFIG.PAYMENT_INFO.OFFICE_EMAIL}`;
 
       await Share.share({
         message,
-        title: `Voucher - ${transaction.paymentReference || transaction.id}`,
+        title: `Receipt - ${transaction.paymentReference || transaction.id}`,
       });
     } catch (e) {
-      console.warn('Share voucher failed:', e);
+      console.warn('Share receipt failed:', e);
     }
   };
 
   const handleSettle = () => {
     Alert.alert(
-      'Confirm Settlement',
-      `Mark this transaction of ${transaction.formattedAmount} as PAID?`,
+      t('confirmSettlement'),
+      `${transaction.formattedAmount} — ${t('confirmPayment')}?`,
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: t('cancel'), style: 'cancel' },
         {
-          text: 'Confirm Settle',
+          text: t('confirmPayment'),
           onPress: async () => {
             await markAsPaid(transaction.id);
             onClose();
@@ -81,12 +80,12 @@ export const TransactionVoucherModal: React.FC<TransactionVoucherModalProps> = (
 
   const handleDelete = () => {
     Alert.alert(
-      'Delete Record',
-      `Are you sure you want to delete this ${transaction.category} transaction? This action will be audited.`,
+      t('deleteRecord'),
+      `${transaction.category} (${transaction.formattedAmount})?`,
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: t('cancel'), style: 'cancel' },
         {
-          text: 'Delete',
+          text: t('delete'),
           style: 'destructive',
           onPress: async () => {
             await deleteTransaction(transaction.id);
@@ -104,44 +103,38 @@ export const TransactionVoucherModal: React.FC<TransactionVoucherModalProps> = (
       animationType="fade"
       onRequestClose={onClose}
     >
-      <View style={styles.overlay}>
-        <View style={styles.sheetContainer}>
-          {/* Header */}
+      <View style={[styles.overlay, { backgroundColor: colors.overlay }]}>
+        <View style={[styles.sheetContainer, { backgroundColor: colors.surface, borderColor: colors.borderStrong }]}>
           <View style={styles.sheetHeader}>
             <View>
-              <Text style={styles.brandTitle}>SHRESTHA SERVICES</Text>
-              <Text style={styles.voucherSubtitle}>Official Bachat Voucher</Text>
+              <Text style={[styles.brandTitle, { color: colors.textMuted }]}>{t('companyName')}</Text>
+              <Text style={[styles.voucherSubtitle, { color: colors.text }]}>{t('transactionReceipt')}</Text>
             </View>
             <TouchableOpacity
-              style={styles.closeBtn}
+              style={[styles.closeBtn, { backgroundColor: colors.elevated }]}
               onPress={onClose}
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             >
-              <Ionicons name="close" size={20} color="#94A3B8" />
+              <Ionicons name="close" size={20} color={colors.textSecondary} />
             </TouchableOpacity>
           </View>
 
-          {/* Amount Hero */}
           <View
             style={[
               styles.amountHero,
               {
-                backgroundColor: isIncome
-                  ? 'rgba(16, 185, 129, 0.08)'
-                  : 'rgba(239, 68, 68, 0.08)',
-                borderColor: isIncome
-                  ? 'rgba(16, 185, 129, 0.25)'
-                  : 'rgba(239, 68, 68, 0.25)',
+                backgroundColor: isIncome ? colors.primaryWash : colors.dangerWash,
+                borderColor: isIncome ? 'rgba(34, 197, 94, 0.25)' : 'rgba(239, 68, 68, 0.25)',
               },
             ]}
           >
-            <Text style={styles.amountLabel}>
-              {isIncome ? 'रकम आयो (Cash Inflow)' : 'रकम गयो (Cash Outflow)'}
+            <Text style={[styles.amountLabel, { color: colors.textSecondary }]}>
+              {isIncome ? t('cashInflow') : t('cashOutflow')}
             </Text>
             <Text
               style={[
                 styles.amountValue,
-                { color: isIncome ? Palette.emerald : '#F43F5E' },
+                { color: isIncome ? colors.success : colors.error },
               ]}
             >
               {isIncome ? '+' : '-'} {transaction.formattedAmount}
@@ -154,78 +147,76 @@ export const TransactionVoucherModal: React.FC<TransactionVoucherModalProps> = (
             </View>
           </View>
 
-          {/* Details Table */}
-          <View style={styles.detailsList}>
-            <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>Party / Client</Text>
-              <Text style={styles.detailValue} numberOfLines={1}>
-                {transaction.customerName || 'General Office Expense'}
+          <View style={[styles.detailsList, { backgroundColor: colors.canvas, borderColor: colors.border }]}>
+            <View style={[styles.detailRow, { borderBottomColor: colors.border }]}>
+              <Text style={[styles.detailLabel, { color: colors.textMuted }]}>{t('clientParty')}</Text>
+              <Text style={[styles.detailValue, { color: colors.text }]} numberOfLines={1}>
+                {transaction.customerName || t('generalOffice')}
               </Text>
             </View>
 
-            <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>Category</Text>
-              <Text style={styles.detailValue}>{transaction.category}</Text>
+            <View style={[styles.detailRow, { borderBottomColor: colors.border }]}>
+              <Text style={[styles.detailLabel, { color: colors.textMuted }]}>{t('category')}</Text>
+              <Text style={[styles.detailValue, { color: colors.text }]}>{transaction.category}</Text>
             </View>
 
-            <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>Transaction Date</Text>
-              <Text style={styles.detailValue}>{transaction.transactionDate}</Text>
+            <View style={[styles.detailRow, { borderBottomColor: colors.border }]}>
+              <Text style={[styles.detailLabel, { color: colors.textMuted }]}>{t('dateLabel')}</Text>
+              <Text style={[styles.detailValue, { color: colors.text }]}>{transaction.transactionDate}</Text>
             </View>
 
             {transaction.dueDate && (
-              <View style={styles.detailRow}>
-                <Text style={styles.detailLabel}>Payment Due Date</Text>
-                <Text style={[styles.detailValue, { color: '#F87171', fontWeight: '700' }]}>
+              <View style={[styles.detailRow, { borderBottomColor: colors.border }]}>
+                <Text style={[styles.detailLabel, { color: colors.textMuted }]}>{t('dueDate')}</Text>
+                <Text style={[styles.detailValue, { color: colors.error }]}>
                   {transaction.dueDate}
                 </Text>
               </View>
             )}
 
-            <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>Voucher / Ref #</Text>
-              <Text style={[styles.detailValue, { fontFamily: 'monospace' }]}>
+            <View style={[styles.detailRow, { borderBottomColor: colors.border }, !transaction.notes && { borderBottomWidth: 0 }]}>
+              <Text style={[styles.detailLabel, { color: colors.textMuted }]}>{t('refLabel')}</Text>
+              <Text style={[styles.detailValue, { color: colors.text }]}>
                 {transaction.paymentReference || `TX-${transaction.id}`}
               </Text>
             </View>
 
             {transaction.notes && (
               <View style={[styles.detailRow, { borderBottomWidth: 0 }]}>
-                <Text style={styles.detailLabel}>Memo / Notes</Text>
-                <Text style={styles.detailNotes}>{transaction.notes}</Text>
+                <Text style={[styles.detailLabel, { color: colors.textMuted }]}>{t('notes')}</Text>
+                <Text style={[styles.detailNotes, { color: colors.textSecondary }]}>{transaction.notes}</Text>
               </View>
             )}
           </View>
 
-          {/* Actions */}
           <View style={styles.actionButtons}>
             <TouchableOpacity
-              style={styles.shareBtn}
+              style={[styles.shareBtn, { backgroundColor: colors.elevated, borderColor: colors.borderStrong }]}
               onPress={handleShareReceipt}
               activeOpacity={0.8}
             >
-              <Ionicons name="share-social-outline" size={16} color="#10B981" />
-              <Text style={styles.shareBtnText}>Share Receipt</Text>
+              <Ionicons name="share-outline" size={17} color={colors.text} />
+              <Text style={[styles.shareBtnText, { color: colors.text }]}>{t('shareReceipt')}</Text>
             </TouchableOpacity>
 
             {transaction.status !== 'PAID' && (
               <TouchableOpacity
-                style={styles.settleBtn}
+                style={[styles.settleBtn, { backgroundColor: colors.actionPrimary }]}
                 onPress={handleSettle}
                 activeOpacity={0.8}
               >
-                <Ionicons name="checkmark-done" size={16} color="#FFFFFF" />
-                <Text style={styles.settleBtnText}>Mark as Settled</Text>
+                <Ionicons name="checkmark-done" size={17} color={colors.actionPrimaryText} />
+                <Text style={[styles.settleBtnText, { color: colors.actionPrimaryText }]}>{t('markPaid')}</Text>
               </TouchableOpacity>
             )}
 
             {isAdmin && (
               <TouchableOpacity
-                style={styles.deleteBtn}
+                style={[styles.deleteBtn, { backgroundColor: colors.dangerWash }]}
                 onPress={handleDelete}
                 activeOpacity={0.8}
               >
-                <Ionicons name="trash-outline" size={16} color="#EF4444" />
+                <Ionicons name="trash-outline" size={18} color={colors.error} />
               </TouchableOpacity>
             )}
           </View>
@@ -238,150 +229,129 @@ export const TransactionVoucherModal: React.FC<TransactionVoucherModalProps> = (
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: Design.color.overlay,
     justifyContent: 'center',
     alignItems: 'center',
     padding: 20,
   },
   sheetContainer: {
     width: '100%',
-    maxWidth: 380,
-    backgroundColor: Design.color.surface,
-    borderRadius: Design.radius.xl,
+    maxWidth: 400,
+    borderRadius: 20,
     borderWidth: 1,
-    borderColor: Design.color.border,
-    padding: 20,
-    shadowColor: '#000',
-    shadowOpacity: 0.5,
-    shadowRadius: 20,
-    elevation: 10,
+    padding: 22,
   },
   sheetHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 16,
+    marginBottom: 18,
   },
   brandTitle: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: Design.color.primaryBright,
-    letterSpacing: 1.5,
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 1.2,
   },
   voucherSubtitle: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: '#F8FAFC',
-    marginTop: 1,
+    fontSize: 18,
+    fontWeight: '700',
+    marginTop: 2,
   },
   closeBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: Design.color.elevated,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     justifyContent: 'center',
     alignItems: 'center',
   },
   amountHero: {
     alignItems: 'center',
-    paddingVertical: 14,
+    paddingVertical: 18,
+    paddingHorizontal: 16,
     borderRadius: 14,
     borderWidth: 1,
-    marginBottom: 16,
+    marginBottom: 18,
   },
   amountLabel: {
-    fontSize: 11,
+    fontSize: 13,
     fontWeight: '600',
-    color: '#94A3B8',
     marginBottom: 4,
   },
   amountValue: {
-    fontSize: 26,
-    fontWeight: '900',
+    fontSize: 28,
+    fontWeight: '800',
     letterSpacing: -0.5,
+    fontVariant: ['tabular-nums'],
   },
   badgeWrap: {
-    marginTop: 6,
+    marginTop: 10,
   },
   detailsList: {
-    backgroundColor: Design.color.canvas,
-    borderRadius: 12,
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: Design.color.border,
-    paddingHorizontal: 14,
+    paddingHorizontal: 16,
     paddingVertical: 6,
-    marginBottom: 16,
+    marginBottom: 20,
   },
   detailRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 9,
+    paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255, 255, 255, 0.05)',
+    gap: 12,
   },
   detailLabel: {
-    fontSize: 12,
-    color: '#64748B',
+    fontSize: 13,
     fontWeight: '500',
   },
   detailValue: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#F8FAFC',
-    maxWidth: 200,
+    fontSize: 13,
+    fontWeight: '600',
+    flexShrink: 1,
     textAlign: 'right',
   },
   detailNotes: {
-    fontSize: 11,
-    color: '#94A3B8',
-    maxWidth: 180,
+    fontSize: 13,
+    flexShrink: 1,
     textAlign: 'right',
-    fontStyle: 'italic',
   },
   actionButtons: {
     flexDirection: 'row',
-    gap: 8,
+    gap: 10,
   },
   shareBtn: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(16, 185, 129, 0.12)',
     borderWidth: 1,
-    borderColor: 'rgba(16, 185, 129, 0.3)',
-    borderRadius: 10,
-    paddingVertical: 10,
+    borderRadius: 12,
+    paddingVertical: 13,
     gap: 6,
   },
   shareBtnText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#10B981',
+    fontSize: 14,
+    fontWeight: '600',
   },
   settleBtn: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#10B981',
-    borderRadius: 10,
-    paddingVertical: 10,
+    borderRadius: 12,
+    paddingVertical: 13,
     gap: 6,
   },
   settleBtnText: {
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: '700',
-    color: '#FFFFFF',
   },
   deleteBtn: {
-    width: 42,
+    width: 48,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(239, 68, 68, 0.1)',
     borderWidth: 1,
-    borderColor: 'rgba(239, 68, 68, 0.25)',
-    borderRadius: 10,
+    borderColor: 'rgba(239, 68, 68, 0.28)',
+    borderRadius: 12,
   },
 });

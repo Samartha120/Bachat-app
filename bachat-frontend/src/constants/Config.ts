@@ -2,18 +2,21 @@ import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
 export function getHostIp(): string {
-  if (process.env.EXPO_PUBLIC_API_HOST) {
-    return process.env.EXPO_PUBLIC_API_HOST;
-  }
   const hostUri =
     Constants.expoConfig?.hostUri ||
     (Constants as any).manifest2?.extra?.expoGo?.debuggerHost ||
     (Constants as any).manifest?.debuggerHost;
 
   if (hostUri) {
-    return hostUri.split(':')[0];
+    const detected = hostUri.split(':')[0];
+    if (detected && detected !== 'localhost' && detected !== '127.0.0.1') {
+      return detected;
+    }
   }
-  return '10.24.73.99';
+  if (process.env.EXPO_PUBLIC_API_HOST) {
+    return process.env.EXPO_PUBLIC_API_HOST;
+  }
+  return '10.24.74.219';
 }
 
 export function getDefaultApiBaseUrl(): string {
@@ -27,7 +30,7 @@ export function getDefaultApiBaseUrl(): string {
 export const CONFIG = {
   COMPANY_NAME: 'Shrestha Services',
   APP_NAME: 'Bachat',
-  APP_TAGLINE: 'Enterprise Financial Engine',
+  APP_TAGLINE: 'Corporate Finance & Ledger',
   CURRENCY: 'NPR',
   CURRENCY_SYMBOL: 'Rs.',
   get API_BASE_URL(): string {

@@ -16,9 +16,8 @@ import * as Clipboard from 'expo-clipboard';
 import { HeaderBranding } from '@/components/HeaderBranding';
 import { StatusBadge } from '@/components/StatusBadge';
 import { useLedger } from '@/context/LedgerContext';
+import { usePreferences } from '@/context/PreferencesContext';
 import { CONFIG } from '@/constants/Config';
-import { Palette } from '@/constants/Colors';
-import { Design } from '@/constants/Design';
 import { TransactionModel } from '@/services/mockData';
 
 export default function ReceivablesScreen() {
@@ -31,6 +30,8 @@ export default function ReceivablesScreen() {
     refreshData,
     isRefreshing,
   } = useLedger();
+
+  const { colors, t } = usePreferences();
 
   const [activeFilter, setActiveFilter] = useState<'ALL' | 'OVERDUE' | 'PENDING'>('ALL');
   const [copiedId, setCopiedId] = useState<number | null>(null);
@@ -47,10 +48,23 @@ export default function ReceivablesScreen() {
     const invoiceRef = item.paymentReference || `INV-${item.id}`;
     const daysNotice =
       item.status === 'OVERDUE'
-        ? `(OVERDUE by ${item.daysOverdue || 0} days)`
+        ? `(Overdue by ${item.daysOverdue || 0} days)`
         : `(Due on ${item.dueDate || 'scheduled date'})`;
 
-    return `Dear ${customer},\n\nThis is a formal payment notice from Shrestha Services regarding your outstanding invoice #${invoiceRef}.\n\nCategory: ${item.category}\nOutstanding Amount: ${item.formattedAmount}\nStatus: ${item.status} ${daysNotice}\n\nCorporate Payment Accounts:\n• Bank: ${CONFIG.PAYMENT_INFO.BANK_NAME}\n• A/C Name: ${CONFIG.PAYMENT_INFO.ACCOUNT_NAME}\n• A/C No: ${CONFIG.PAYMENT_INFO.ACCOUNT_NUMBER}\n• eSewa / Khalti: ${CONFIG.PAYMENT_INFO.ESEWA_ID}\n\nPlease share transaction voucher once settled to ${CONFIG.PAYMENT_INFO.OFFICE_EMAIL} or call ${CONFIG.PAYMENT_INFO.OFFICE_CONTACT}.\n\nThank you for partnering with Shrestha Services.\n— Generated via Bachat Executive Financial Engine`;
+    return (
+      `Dear ${customer},\n\n` +
+      `This is a payment reminder from Shrestha Services regarding invoice #${invoiceRef}.\n\n` +
+      `Category: ${item.category}\n` +
+      `Amount Due: ${item.formattedAmount}\n` +
+      `Status: ${item.status} ${daysNotice}\n\n` +
+      `Corporate Bank & Payment Details:\n` +
+      `• Bank: ${CONFIG.PAYMENT_INFO.BANK_NAME}\n` +
+      `• Account Name: ${CONFIG.PAYMENT_INFO.ACCOUNT_NAME}\n` +
+      `• Account No: ${CONFIG.PAYMENT_INFO.ACCOUNT_NUMBER}\n` +
+      `• eSewa / Khalti: ${CONFIG.PAYMENT_INFO.ESEWA_ID}\n\n` +
+      `Please share your payment confirmation with ${CONFIG.PAYMENT_INFO.OFFICE_EMAIL} or call ${CONFIG.PAYMENT_INFO.OFFICE_CONTACT}.\n\n` +
+      `Thank you,\nShrestha Services Accounts Desk`
+    );
   };
 
   const handleCopyReminder = async (item: TransactionModel) => {
@@ -64,7 +78,7 @@ export default function ReceivablesScreen() {
     const text = generateReminderText(item);
     try {
       await Share.share({
-        title: `Payment Notice: Shrestha Services - ${item.customerName || item.category}`,
+        title: `Payment Reminder — ${item.customerName || item.category}`,
         message: text,
       });
     } catch (e) {
@@ -74,12 +88,12 @@ export default function ReceivablesScreen() {
 
   const handleSettle = (item: TransactionModel) => {
     Alert.alert(
-      'Confirm Settlement',
-      `Record full payment receipt for ${item.customerName || item.category} of ${item.formattedAmount}?`,
+      t('confirmSettlement'),
+      `${item.customerName || item.category} (${item.formattedAmount})`,
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: t('cancel'), style: 'cancel' },
         {
-          text: 'Confirm Receipt',
+          text: t('confirmPayment'),
           onPress: () => markAsPaid(item.id),
         },
       ]
@@ -87,7 +101,7 @@ export default function ReceivablesScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top']}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.canvas }]} edges={['top']}>
       <ScrollView
         style={styles.container}
         contentContainerStyle={styles.scrollContent}
@@ -95,84 +109,109 @@ export default function ReceivablesScreen() {
           <RefreshControl
             refreshing={isRefreshing}
             onRefresh={refreshData}
-            tintColor={Palette.emerald}
+            tintColor={colors.text}
           />
         }
         showsVerticalScrollIndicator={false}
       >
-        {/* Header */}
-        <HeaderBranding subtitle="Accounts Receivable & One-Click Reminders" />
+        <HeaderBranding subtitle={t('accountsReceivable')} />
 
-        {/* OVERDUE ALERT HUB BANNER */}
-        <View style={styles.alertHubCard}>
-          <View style={styles.alertHeader}>
-            <View style={styles.alertIconPulse}>
-              <Ionicons name="warning" size={20} color="#FFFFFF" />
+        {/* Summary Card */}
+        <View style={[styles.summaryCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <View style={styles.summaryHeader}>
+            <View style={[styles.summaryIconBox, { backgroundColor: colors.elevated, borderColor: colors.borderStrong }]}>
+              <Ionicons
+                name={overdueTransactions.length > 0 ? 'alert-circle-outline' : 'receipt-outline'}
+                size={20}
+                color={overdueTransactions.length > 0 ? colors.error : colors.text}
+              />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.alertHubTitle}>Overdue Debt Alert Hub</Text>
-              <Text style={styles.alertHubSubtitle}>
-                {overdueTransactions.length} customer invoices require urgent recovery action
+              <Text style={[styles.summaryTitle, { color: colors.text }]}>{t('outstandingReceivables')}</Text>
+              <Text style={[styles.summarySubtitle, { color: colors.textMuted }]}>
+                {overdueTransactions.length > 0
+                  ? `${overdueTransactions.length} ${t('overdueFollowUp')}`
+                  : t('withinDueDates')}
               </Text>
             </View>
           </View>
 
-          <View style={styles.alertStatsRow}>
-            <View style={styles.alertStatBox}>
-              <Text style={styles.alertStatLabel}>OVERDUE CAPITAL</Text>
-              <Text style={styles.alertStatValueOverdue}>
+          <View style={[styles.statsRow, { backgroundColor: colors.canvas, borderColor: colors.border }]}>
+            <View style={styles.statBox}>
+              <Text style={[styles.statLabel, { color: colors.textMuted }]}>{t('overdue')}</Text>
+              <Text style={[styles.statValueOverdue, { color: colors.error }]} numberOfLines={1} adjustsFontSizeToFit>
                 NPR {overdueReceivables.toLocaleString('en-US', { minimumFractionDigits: 2 })}
               </Text>
             </View>
-            <View style={styles.alertStatDivider} />
-            <View style={styles.alertStatBox}>
-              <Text style={styles.alertStatLabel}>TOTAL AGING DEBT</Text>
-              <Text style={styles.alertStatValueTotal}>
+            <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
+            <View style={styles.statBox}>
+              <Text style={[styles.statLabel, { color: colors.textMuted }]}>{t('totalPending')}</Text>
+              <Text style={[styles.statValueTotal, { color: colors.text }]} numberOfLines={1} adjustsFontSizeToFit>
                 NPR {agingReceivables.toLocaleString('en-US', { minimumFractionDigits: 2 })}
               </Text>
             </View>
           </View>
         </View>
 
-        {/* Filter Tabs: All vs Overdue vs Pending */}
-        <View style={styles.filterSegment}>
+        {/* Filter Segment */}
+        <View style={[styles.filterSegment, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <Pressable
-            style={[styles.segmentBtn, activeFilter === 'ALL' && styles.segmentBtnActive]}
+            style={[
+              styles.segmentBtn,
+              activeFilter === 'ALL' && {
+                backgroundColor: colors.elevated,
+                borderWidth: 1,
+                borderColor: colors.borderStrong,
+              },
+            ]}
             onPress={() => setActiveFilter('ALL')}
           >
-            <Text style={[styles.segmentText, activeFilter === 'ALL' && styles.segmentTextActive]}>
-              All ({overdueTransactions.length + pendingTransactions.length})
+            <Text style={[styles.segmentText, { color: activeFilter === 'ALL' ? colors.text : colors.textMuted }]}>
+              {t('filterAll')} ({overdueTransactions.length + pendingTransactions.length})
             </Text>
           </Pressable>
           <Pressable
-            style={[styles.segmentBtn, activeFilter === 'OVERDUE' && styles.segmentBtnActive]}
+            style={[
+              styles.segmentBtn,
+              activeFilter === 'OVERDUE' && {
+                backgroundColor: colors.elevated,
+                borderWidth: 1,
+                borderColor: colors.borderStrong,
+              },
+            ]}
             onPress={() => setActiveFilter('OVERDUE')}
           >
-            <Text style={[styles.segmentText, activeFilter === 'OVERDUE' && styles.segmentTextActive]}>
-              Overdue ({overdueTransactions.length})
+            <Text style={[styles.segmentText, { color: activeFilter === 'OVERDUE' ? colors.text : colors.textMuted }]}>
+              {t('overdue')} ({overdueTransactions.length})
             </Text>
           </Pressable>
           <Pressable
-            style={[styles.segmentBtn, activeFilter === 'PENDING' && styles.segmentBtnActive]}
+            style={[
+              styles.segmentBtn,
+              activeFilter === 'PENDING' && {
+                backgroundColor: colors.elevated,
+                borderWidth: 1,
+                borderColor: colors.borderStrong,
+              },
+            ]}
             onPress={() => setActiveFilter('PENDING')}
           >
-            <Text style={[styles.segmentText, activeFilter === 'PENDING' && styles.segmentTextActive]}>
-              Pending ({pendingTransactions.length})
+            <Text style={[styles.segmentText, { color: activeFilter === 'PENDING' ? colors.text : colors.textMuted }]}>
+              {t('pending')} ({pendingTransactions.length})
             </Text>
           </Pressable>
         </View>
 
-        {/* Success Toast when copied */}
         {copiedId && (
-          <View style={styles.copiedToast}>
-            <Ionicons name="checkmark-circle" size={16} color={Palette.emerald} />
-            <Text style={styles.copiedToastText}>
-              Professional payment reminder copied with corporate bank details!
+          <View style={[styles.copiedToast, { backgroundColor: colors.surface }]}>
+            <Ionicons name="checkmark-circle" size={18} color={colors.success} />
+            <Text style={[styles.copiedToastText, { color: colors.text }]}>
+              {t('reminderCopied')}
             </Text>
           </View>
         )}
 
-        {/* Outstanding Invoices List */}
+        {/* Outstanding List */}
         <View style={styles.listContainer}>
           {outstandingList.length > 0 ? (
             outstandingList.map(item => {
@@ -182,89 +221,81 @@ export default function ReceivablesScreen() {
                   key={item.id}
                   style={[
                     styles.invoiceCard,
-                    isOverdue && styles.invoiceCardOverdue,
+                    { backgroundColor: colors.surface, borderColor: isOverdue ? 'rgba(239, 68, 68, 0.35)' : colors.border },
                   ]}
                 >
-                  {/* Top Row: Customer Name & Amount */}
                   <View style={styles.cardTopRow}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.customerName} numberOfLines={1}>
+                    <View style={{ flex: 1, marginRight: 12 }}>
+                      <Text style={[styles.customerName, { color: colors.text }]} numberOfLines={1}>
                         {item.customerName || item.category}
                       </Text>
-                      <Text style={styles.categorySub}>{item.category}</Text>
+                      <Text style={[styles.categorySub, { color: colors.textSecondary }]}>{item.category}</Text>
                     </View>
                     <View style={{ alignItems: 'flex-end' }}>
-                      <Text style={styles.amountText}>{item.formattedAmount}</Text>
-                      <StatusBadge status={item.status} daysOverdue={item.daysOverdue} />
+                      <Text style={[styles.amountText, { color: colors.text }]}>{item.formattedAmount}</Text>
+                      <View style={{ marginTop: 4 }}>
+                        <StatusBadge status={item.status} daysOverdue={item.daysOverdue} />
+                      </View>
                     </View>
                   </View>
 
-                  {/* Due Date & Contact Details */}
                   <View style={styles.detailsRow}>
                     <View style={styles.detailItem}>
-                      <Ionicons name="calendar-outline" size={13} color="#64748B" />
-                      <Text style={styles.detailText}>
-                        Due: {item.dueDate || 'N/A'}
+                      <Ionicons name="calendar-outline" size={14} color={colors.textMuted} />
+                      <Text style={[styles.detailText, { color: colors.textSecondary }]}>
+                        {t('dueLabel')}: {item.dueDate || 'N/A'}
                       </Text>
                     </View>
-                    {item.customerPhone && (
+                    {item.customerPhone ? (
                       <View style={styles.detailItem}>
-                        <Ionicons name="call-outline" size={13} color="#64748B" />
-                        <Text style={styles.detailText}>{item.customerPhone}</Text>
+                        <Ionicons name="call-outline" size={14} color={colors.textMuted} />
+                        <Text style={[styles.detailText, { color: colors.textSecondary }]}>{item.customerPhone}</Text>
                       </View>
-                    )}
+                    ) : null}
                   </View>
 
-                  {item.notes && (
-                    <Text style={styles.memoText} numberOfLines={2}>
-                      "{item.notes}"
+                  {item.notes ? (
+                    <Text style={[styles.memoText, { color: colors.textMuted }]} numberOfLines={2}>
+                      {item.notes}
                     </Text>
-                  )}
+                  ) : null}
 
-                  {/* Action Buttons Row */}
-                  <View style={styles.actionRow}>
-                    {/* One-Click Copy */}
+                  <View style={[styles.actionRow, { borderTopColor: colors.border }]}>
                     <Pressable
-                      style={styles.actionButtonOutline}
+                      style={[styles.actionBtnOutline, { backgroundColor: colors.elevated, borderColor: colors.borderStrong }]}
                       onPress={() => handleCopyReminder(item)}
                     >
                       <Ionicons
                         name={copiedId === item.id ? 'checkmark' : 'copy-outline'}
-                        size={15}
-                        color={Palette.indigo}
-                        style={{ marginRight: 6 }}
+                        size={16}
+                        color={copiedId === item.id ? colors.success : colors.textSecondary}
                       />
-                      <Text style={styles.actionButtonOutlineText}>
-                        {copiedId === item.id ? 'Copied' : 'Copy Notice'}
+                      <Text
+                        style={[
+                          styles.actionBtnOutlineText,
+                          { color: copiedId === item.id ? colors.success : colors.text },
+                        ]}
+                      >
+                        {copiedId === item.id ? t('copied') : t('copy')}
                       </Text>
                     </Pressable>
 
-                    {/* Native Share */}
                     <Pressable
-                      style={styles.actionButtonShare}
+                      style={[styles.actionBtnOutline, { backgroundColor: colors.elevated, borderColor: colors.borderStrong }]}
                       onPress={() => handleShareReminder(item)}
                     >
-                      <Ionicons
-                        name="share-social-outline"
-                        size={15}
-                        color="#F8FAFC"
-                        style={{ marginRight: 6 }}
-                      />
-                      <Text style={styles.actionButtonShareText}>Share</Text>
+                      <Ionicons name="share-outline" size={16} color={colors.textSecondary} />
+                      <Text style={[styles.actionBtnOutlineText, { color: colors.text }]}>{t('share')}</Text>
                     </Pressable>
 
-                    {/* Quick Settle */}
                     <Pressable
-                      style={styles.actionButtonSettle}
+                      style={[styles.actionBtnSettle, { backgroundColor: colors.actionPrimary }]}
                       onPress={() => handleSettle(item)}
                     >
-                      <Ionicons
-                        name="checkmark-done"
-                        size={15}
-                        color="#FFFFFF"
-                        style={{ marginRight: 6 }}
-                      />
-                      <Text style={styles.actionButtonSettleText}>Settle</Text>
+                      <Ionicons name="checkmark-done" size={16} color={colors.actionPrimaryText} />
+                      <Text style={[styles.actionBtnSettleText, { color: colors.actionPrimaryText }]}>
+                        {t('markPaid')}
+                      </Text>
                     </Pressable>
                   </View>
                 </View>
@@ -272,10 +303,10 @@ export default function ReceivablesScreen() {
             })
           ) : (
             <View style={styles.emptyState}>
-              <Ionicons name="shield-checkmark" size={42} color={Palette.emerald} />
-              <Text style={styles.emptyTitle}>All Accounts Settled</Text>
-              <Text style={styles.emptySubtitle}>
-                No outstanding or overdue receivables in this view. Excellent cash collection!
+              <Ionicons name="checkmark-circle-outline" size={44} color={colors.success} />
+              <Text style={[styles.emptyTitle, { color: colors.text }]}>{t('allInvoicesSettled')}</Text>
+              <Text style={[styles.emptySubtitle, { color: colors.textMuted }]}>
+                {t('noReceivablesDesc')}
               </Text>
             </View>
           )}
@@ -286,270 +317,149 @@ export default function ReceivablesScreen() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: Design.color.canvas,
-  },
-  container: {
-    flex: 1,
-  },
-  scrollContent: {
-    paddingBottom: 40,
-  },
-  alertHubCard: {
-    backgroundColor: Design.color.surface,
-    marginHorizontal: 16,
+  safeArea: { flex: 1 },
+  container: { flex: 1 },
+  scrollContent: { paddingBottom: 40 },
+  summaryCard: {
+    marginHorizontal: 20,
     marginVertical: 10,
-    borderRadius: Design.radius.lg,
-    padding: 16,
+    borderRadius: 16,
+    padding: 18,
     borderWidth: 1,
-    borderColor: 'rgba(201, 76, 76, 0.35)',
-    shadowColor: Design.color.error,
-    shadowOpacity: 0.15,
-    shadowRadius: 8,
-    elevation: 3,
   },
-  alertHeader: {
+  summaryHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 14,
+    marginBottom: 16,
   },
-  alertIconPulse: {
-    width: 38,
-    height: 38,
+  summaryIconBox: {
+    width: 40,
+    height: 40,
     borderRadius: 10,
-    backgroundColor: Design.color.error,
+    borderWidth: 1,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 12,
   },
-  alertHubTitle: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: '#F8FAFC',
-    letterSpacing: -0.2,
-  },
-  alertHubSubtitle: {
-    fontSize: 11,
-    color: '#94A3B8',
-    marginTop: 2,
-  },
-  alertStatsRow: {
+  summaryTitle: { fontSize: 16, fontWeight: '700' },
+  summarySubtitle: { fontSize: 13, marginTop: 2 },
+  statsRow: {
     flexDirection: 'row',
-    backgroundColor: Design.color.canvas,
-    borderRadius: 10,
-    padding: 12,
+    borderRadius: 12,
+    padding: 14,
     borderWidth: 1,
-    borderColor: Design.color.border,
   },
-  alertStatBox: {
-    flex: 1,
-  },
-  alertStatDivider: {
-    width: 1,
-    backgroundColor: '#1E293B',
-    marginHorizontal: 12,
-  },
-  alertStatLabel: {
-    fontSize: 10,
+  statBox: { flex: 1 },
+  statDivider: { width: 1, marginHorizontal: 14 },
+  statLabel: { fontSize: 12, fontWeight: '600' },
+  statValueOverdue: {
+    fontSize: 16,
     fontWeight: '700',
-    color: '#64748B',
-    letterSpacing: 0.5,
-  },
-  alertStatValueOverdue: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#EF4444',
     marginTop: 4,
+    fontVariant: ['tabular-nums'],
   },
-  alertStatValueTotal: {
+  statValueTotal: {
     fontSize: 16,
-    fontWeight: '800',
-    color: '#F8FAFC',
+    fontWeight: '700',
     marginTop: 4,
+    fontVariant: ['tabular-nums'],
   },
   filterSegment: {
     flexDirection: 'row',
-    backgroundColor: Design.color.surface,
     borderRadius: 12,
-    padding: 3,
+    padding: 4,
     borderWidth: 1,
-    borderColor: Design.color.border,
-    marginHorizontal: 16,
-    marginVertical: 6,
+    marginHorizontal: 20,
+    marginVertical: 8,
   },
   segmentBtn: {
     flex: 1,
-    paddingVertical: 8,
+    paddingVertical: 10,
     alignItems: 'center',
     borderRadius: 9,
   },
-  segmentBtnActive: {
-    backgroundColor: Design.color.elevated,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-  },
-  segmentText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#64748B',
-  },
-  segmentTextActive: {
-    color: '#F8FAFC',
-    fontWeight: '700',
-  },
+  segmentText: { fontSize: 13, fontWeight: '600' },
   copiedToast: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Design.color.primaryWash,
     borderWidth: 1,
-    borderColor: Palette.emerald,
+    borderColor: 'rgba(34, 197, 94, 0.35)',
     borderRadius: 10,
     paddingHorizontal: 14,
-    paddingVertical: 10,
-    marginHorizontal: 16,
-    marginVertical: 6,
+    paddingVertical: 12,
+    marginHorizontal: 20,
+    marginVertical: 8,
     gap: 8,
   },
-  copiedToastText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#A7F3D0',
-    flex: 1,
-  },
+  copiedToastText: { fontSize: 13, fontWeight: '600', flex: 1 },
   listContainer: {
-    paddingHorizontal: 16,
+    paddingHorizontal: 20,
     marginTop: 6,
+    gap: 12,
   },
   invoiceCard: {
-    backgroundColor: Design.color.surface,
-    borderRadius: Design.radius.lg,
-    padding: 14,
-    marginVertical: 6,
+    borderRadius: 16,
+    padding: 18,
     borderWidth: 1,
-    borderColor: Design.color.border,
-    shadowColor: '#000',
-    shadowOpacity: 0.12,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  invoiceCardOverdue: {
-    borderColor: 'rgba(239, 68, 68, 0.3)',
-    backgroundColor: Design.color.elevatedSoft,
   },
   cardTopRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
-    marginBottom: 8,
+    marginBottom: 10,
   },
-  customerName: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: '#F8FAFC',
-    letterSpacing: -0.2,
-  },
-  categorySub: {
-    fontSize: 12,
-    color: '#94A3B8',
-    marginTop: 2,
-  },
+  customerName: { fontSize: 16, fontWeight: '700' },
+  categorySub: { fontSize: 13, marginTop: 2 },
   amountText: {
     fontSize: 16,
-    fontWeight: '800',
-    color: '#F8FAFC',
-    marginBottom: 4,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
   },
   detailsRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexWrap: 'wrap',
     gap: 16,
     marginVertical: 4,
   },
-  detailItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  detailText: {
-    fontSize: 11,
-    color: '#94A3B8',
-    fontWeight: '500',
-  },
-  memoText: {
-    fontSize: 12,
-    color: '#64748B',
-    fontStyle: 'italic',
-    marginTop: 4,
-    marginBottom: 8,
-  },
+  detailItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  detailText: { fontSize: 13 },
+  memoText: { fontSize: 13, marginTop: 6, marginBottom: 4 },
   actionRow: {
     flexDirection: 'row',
-    gap: 8,
-    marginTop: 10,
-    paddingTop: 10,
+    gap: 10,
+    marginTop: 14,
+    paddingTop: 14,
     borderTopWidth: 1,
-    borderTopColor: Design.color.border,
   },
-  actionButtonOutline: {
+  actionBtnOutline: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: Palette.indigoMuted,
     borderWidth: 1,
-    borderColor: 'rgba(99, 102, 241, 0.4)',
-    paddingVertical: 8,
-    borderRadius: 8,
+    paddingVertical: 10,
+    borderRadius: 10,
+    gap: 6,
   },
-  actionButtonOutlineText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: Palette.indigo,
-  },
-  actionButtonShare: {
+  actionBtnOutlineText: { fontSize: 13, fontWeight: '600' },
+  actionBtnSettle: {
+    flex: 1.2,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#1E293B',
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 8,
+    paddingVertical: 10,
+    borderRadius: 10,
+    gap: 6,
   },
-  actionButtonShareText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#F8FAFC',
-  },
-  actionButtonSettle: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Palette.emeraldDark,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 8,
-  },
-  actionButtonSettleText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#FFFFFF',
-  },
-  emptyState: {
-    alignItems: 'center',
-    padding: 36,
-  },
-  emptyTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#F8FAFC',
-    marginTop: 12,
-  },
+  actionBtnSettleText: { fontSize: 13, fontWeight: '700' },
+  emptyState: { alignItems: 'center', padding: 40 },
+  emptyTitle: { fontSize: 17, fontWeight: '700', marginTop: 12 },
   emptySubtitle: {
-    fontSize: 12,
-    color: '#64748B',
+    fontSize: 13,
     textAlign: 'center',
-    marginTop: 4,
+    marginTop: 6,
     maxWidth: 280,
+    lineHeight: 19,
   },
 });

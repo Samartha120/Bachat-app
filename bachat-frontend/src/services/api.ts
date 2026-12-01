@@ -1,6 +1,7 @@
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 import { CONFIG } from '@/constants/Config';
+import { getLocalDateYmd } from '@/utils/dateTime';
 import { CustomerModel, TransactionModel, AuditLogModel } from './mockData';
 
 const TOKEN_KEY = 'bachat_auth_jwt_token';
@@ -130,8 +131,8 @@ export async function apiRequest<T>(
   }
 
   const customIp = await serverStorage.getServerIp();
-  const baseUrl = customIp ? `http://${customIp}:8085/api/v1` : CONFIG.API_BASE_URL;
-  const url = `${baseUrl}${endpoint}`;
+  let baseUrl = customIp ? `http://${customIp}:8085/api/v1` : CONFIG.API_BASE_URL;
+  let url = `${baseUrl}${endpoint}`;
 
   let response: Response;
   try {
@@ -140,7 +141,24 @@ export async function apiRequest<T>(
       headers,
     });
   } catch (err: any) {
-    throw new Error('Network connection failed. Could not reach server at ' + baseUrl);
+    // If a previously saved custom IP is stale (e.g. Wi-Fi DHCP IP changed),
+    // automatically fall back to the live auto-detected Expo host URL.
+    if (customIp && baseUrl !== CONFIG.API_BASE_URL) {
+      try {
+        const fallbackUrl = `${CONFIG.API_BASE_URL}${endpoint}`;
+        response = await fetch(fallbackUrl, {
+          ...options,
+          headers,
+        });
+        baseUrl = CONFIG.API_BASE_URL;
+        url = fallbackUrl;
+        await serverStorage.removeServerIp();
+      } catch {
+        throw new Error('Network connection failed. Could not reach server at ' + baseUrl + ' or ' + CONFIG.API_BASE_URL);
+      }
+    } else {
+      throw new Error('Network connection failed. Could not reach server at ' + baseUrl);
+    }
   }
 
   // Spring Security can answer with 403 when the JWT filter sees an expired
@@ -314,8 +332,11 @@ export const customersApi = {
 };
 
 export const ledgerApi = {
-  getSummary: (timeBucket: string = 'THIS_MONTH') =>
-    apiRequest<any>(`/ledger/summary?timeBucket=${timeBucket}`, { method: 'GET' }),
+  getSummary: (timeBucket: string = 'TODAY', clientDate: string = getLocalDateYmd()) =>
+    apiRequest<any>(
+      `/ledger/summary?timeBucket=${encodeURIComponent(timeBucket)}&clientDate=${encodeURIComponent(clientDate)}`,
+      { method: 'GET' }
+    ),
 };
 
 export const auditLogsApi = {

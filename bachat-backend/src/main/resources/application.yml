@@ -38,7 +38,7 @@ app:
       khalti-id: "9841234567"
   security:
     cors:
-      allowed-origins: ${APP_SECURITY_CORS_ALLOWED_ORIGINS:http://localhost:8081,http://localhost:19006,http://localhost:3000,http://10.24.73.99:8081}
+      allowed-origins: ${APP_SECURITY_CORS_ALLOWED_ORIGINS:http://localhost:8081,http://localhost:19006,http://localhost:3000,http://10.24.73.99:8081,http://10.24.74.219:8081}
     h2-console-enabled: ${APP_SECURITY_H2_CONSOLE_ENABLED:false}
 
 logging:

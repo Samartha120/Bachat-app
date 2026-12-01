@@ -1,33 +1,43 @@
 import React from 'react';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
 import { TimeBucket } from '@/context/LedgerContext';
-import { Palette } from '@/constants/Colors';
-import { Design } from '@/constants/Design';
+import { usePreferences } from '@/context/PreferencesContext';
 
 interface TimeBucketFilterProps {
   selected: TimeBucket;
   onSelect: (bucket: TimeBucket) => void;
 }
 
-const BUCKETS: { id: TimeBucket; label: string }[] = [
-  { id: 'TODAY', label: 'Today' },
-  { id: 'THIS_WEEK', label: 'This Week' },
-  { id: 'THIS_MONTH', label: 'This Month' },
-  { id: 'THIS_YEAR', label: 'This Year' },
-];
-
 export const TimeBucketFilter: React.FC<TimeBucketFilterProps> = ({ selected, onSelect }) => {
+  const { colors, t } = usePreferences();
+
+  const buckets: { id: TimeBucket; label: string }[] = [
+    { id: 'TODAY', label: t('today') },
+    { id: 'THIS_WEEK', label: t('week') },
+    { id: 'THIS_MONTH', label: t('month') },
+    { id: 'THIS_YEAR', label: t('year') },
+  ];
+
   return (
-    <View style={styles.container}>
-      {BUCKETS.map(b => {
+    <View style={[styles.container, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+      {buckets.map(b => {
         const isActive = selected === b.id;
         return (
           <Pressable
             key={b.id}
-            style={[styles.pill, isActive && styles.pillActive]}
+            style={[
+              styles.pill,
+              isActive && {
+                backgroundColor: colors.elevated,
+                borderWidth: 1,
+                borderColor: colors.borderStrong,
+              },
+            ]}
             onPress={() => onSelect(b.id)}
           >
-            <Text style={[styles.text, isActive && styles.textActive]}>{b.label}</Text>
+            <Text style={[styles.text, { color: isActive ? colors.text : colors.textMuted }]}>
+              {b.label}
+            </Text>
           </Pressable>
         );
       })}
@@ -38,37 +48,21 @@ export const TimeBucketFilter: React.FC<TimeBucketFilterProps> = ({ selected, on
 const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
-    backgroundColor: Design.color.surface,
-    borderRadius: 10,
-    padding: 2,
+    borderRadius: 12,
+    padding: 4,
     borderWidth: 1,
-    borderColor: Design.color.border,
-    marginHorizontal: 16,
+    marginHorizontal: 20,
     marginVertical: 10,
   },
   pill: {
     flex: 1,
-    paddingVertical: 7,
+    paddingVertical: 9,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 8,
-  },
-  pillActive: {
-    backgroundColor: Design.color.elevated,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.1)',
-    shadowColor: '#000',
-    shadowOpacity: 0.2,
-    shadowRadius: 3,
-    elevation: 2,
+    borderRadius: 9,
   },
   text: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '600',
-    color: Design.color.textMuted,
-  },
-  textActive: {
-    color: Design.color.text,
-    fontWeight: '700',
   },
 });

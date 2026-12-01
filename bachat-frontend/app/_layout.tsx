@@ -1,5 +1,5 @@
 import { useFonts } from 'expo-font';
-import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
@@ -8,8 +8,8 @@ import 'react-native-reanimated';
 
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { LedgerProvider } from '@/context/LedgerContext';
+import { PreferencesProvider, usePreferences } from '@/context/PreferencesContext';
 import { AuthGate } from '@/components/AuthGate';
-import { Design } from '@/constants/Design';
 
 export {
   ErrorBoundary,
@@ -21,45 +21,61 @@ export const unstable_settings = {
 
 SplashScreen.preventAutoHideAsync();
 
-const BachatTheme = {
-  ...DarkTheme,
-  colors: {
-    ...DarkTheme.colors,
-    background: Design.color.canvas,
-    card: Design.color.surface,
-    text: Design.color.text,
-    border: Design.color.border,
-    primary: Design.color.primary,
-  },
-};
-
 function RootNavigation() {
   const { isLocked, user, isLoading } = useAuth();
+  const { colors, themeMode } = usePreferences();
+
+  const navigationTheme =
+    themeMode === 'dark'
+      ? {
+          ...DarkTheme,
+          colors: {
+            ...DarkTheme.colors,
+            background: colors.canvas,
+            card: colors.surface,
+            text: colors.text,
+            border: colors.border,
+            primary: colors.primary,
+          },
+        }
+      : {
+          ...DefaultTheme,
+          colors: {
+            ...DefaultTheme.colors,
+            background: colors.canvas,
+            card: colors.surface,
+            text: colors.text,
+            border: colors.border,
+            primary: colors.primary,
+          },
+        };
 
   if (isLoading) {
     return (
-      <View style={{ flex: 1, backgroundColor: Design.color.canvas, justifyContent: 'center', alignItems: 'center' }}>
-        <ActivityIndicator size="large" color={Design.color.primaryBright} />
+      <View style={{ flex: 1, backgroundColor: colors.canvas, justifyContent: 'center', alignItems: 'center' }}>
+        <ActivityIndicator size="large" color={colors.text} />
       </View>
     );
   }
 
-  // If locked or no active session, present the Security Gatekeeper Login
-  if (isLocked || !user) {
-    return <AuthGate />;
-  }
-
   return (
-    <Stack>
-      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-      <Stack.Screen
-        name="modal"
-        options={{
-          presentation: 'modal',
-          headerShown: false,
-        }}
-      />
-    </Stack>
+    <ThemeProvider value={navigationTheme}>
+      <StatusBar style={themeMode === 'dark' ? 'light' : 'dark'} />
+      {isLocked || !user ? (
+        <AuthGate />
+      ) : (
+        <Stack>
+          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+          <Stack.Screen
+            name="modal"
+            options={{
+              presentation: 'modal',
+              headerShown: false,
+            }}
+          />
+        </Stack>
+      )}
+    </ThemeProvider>
   );
 }
 
@@ -83,13 +99,12 @@ export default function RootLayout() {
   }
 
   return (
-    <AuthProvider>
-      <LedgerProvider>
-        <ThemeProvider value={BachatTheme}>
-          <StatusBar style="light" />
+    <PreferencesProvider>
+      <AuthProvider>
+        <LedgerProvider>
           <RootNavigation />
-        </ThemeProvider>
-      </LedgerProvider>
-    </AuthProvider>
+        </LedgerProvider>
+      </AuthProvider>
+    </PreferencesProvider>
   );
 }

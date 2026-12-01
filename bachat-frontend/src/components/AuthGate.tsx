@@ -17,9 +17,9 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/context/AuthContext';
-import { serverStorage, authApi } from '@/services/api';
-import { getHostIp } from '@/constants/Config';
-import { LinearGradient } from 'expo-linear-gradient';
+import { usePreferences } from '@/context/PreferencesContext';
+import { authApi } from '@/services/api';
+import { BachatBrandMark, BachatHeroLogo } from '@/components/BachatLogoIllustration';
 import { Design } from '@/constants/Design';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -57,6 +57,7 @@ export const AuthGate: React.FC = () => {
     isBiometricEnabled,
     biometricType,
   } = useAuth();
+  const { colors, t, themeMode } = usePreferences();
 
   const [authMode, setAuthMode] = useState<'PIN' | 'CREDENTIALS'>('PIN');
   const [isRegister, setIsRegister] = useState<boolean>(false);
@@ -96,13 +97,7 @@ export const AuthGate: React.FC = () => {
   const [forgotStep, setForgotStep] = useState<1 | 2>(1);
   const [forgotMsg, setForgotMsg] = useState<string | null>(null);
 
-  // Server IP Modal
-  const [showServerModal, setShowServerModal] = useState(false);
-  const [serverIpInput, setServerIpInput] = useState('');
-  const [currentIp, setCurrentIp] = useState(getHostIp());
-
-  // 3D Card Animation Values
-  const cardTiltY = useRef(new Animated.Value(0)).current;
+  // Animation Values
   const shakeAnim = useRef(new Animated.Value(0)).current;
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const pulseAnim = useRef(new Animated.Value(1)).current;
@@ -114,21 +109,12 @@ export const AuthGate: React.FC = () => {
   }, [user?.username]);
 
   useEffect(() => {
-    serverStorage.getServerIp().then(saved => {
-      if (saved) {
-        setCurrentIp(saved);
-        setServerIpInput(saved);
-      } else {
-        setServerIpInput(getHostIp());
-      }
-    });
-
     const useNative = Platform.OS !== 'web';
     const anim = Animated.parallel([
       Animated.timing(fadeAnim, { toValue: 1, duration: 600, useNativeDriver: useNative }),
       Animated.loop(
         Animated.sequence([
-          Animated.timing(pulseAnim, { toValue: 1.01, duration: 4000, useNativeDriver: useNative }),
+          Animated.timing(pulseAnim, { toValue: 1.015, duration: 4000, useNativeDriver: useNative }),
           Animated.timing(pulseAnim, { toValue: 1, duration: 4000, useNativeDriver: useNative }),
         ])
       ),
@@ -151,25 +137,6 @@ export const AuthGate: React.FC = () => {
       Animated.timing(shakeAnim, { toValue: -8, duration: 50, useNativeDriver: useNative }),
       Animated.timing(shakeAnim, { toValue: 0, duration: 50, useNativeDriver: useNative }),
     ]).start();
-  };
-
-  // 3D Card Tilt Interaction
-  const handleCardPressIn = () => {
-    Animated.spring(cardTiltY, {
-      toValue: 1,
-      friction: 6,
-      tension: 100,
-      useNativeDriver: Platform.OS !== 'web',
-    }).start();
-  };
-
-  const handleCardPressOut = () => {
-    Animated.spring(cardTiltY, {
-      toValue: 0,
-      friction: 6,
-      tension: 100,
-      useNativeDriver: Platform.OS !== 'web',
-    }).start();
   };
 
   // PIN Keypad Handling
@@ -219,7 +186,7 @@ export const AuthGate: React.FC = () => {
 
     if (!result.success) {
       triggerShake();
-      setCredError(result.message || 'Invalid handler credentials.');
+      setCredError(result.message || 'Invalid email or password.');
     }
   };
 
@@ -363,13 +330,8 @@ export const AuthGate: React.FC = () => {
     }
   };
 
-  const cardRotateX = cardTiltY.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['0deg', '8deg'],
-  });
-
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.canvas }]}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={{ flex: 1 }}
@@ -379,100 +341,35 @@ export const AuthGate: React.FC = () => {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {/* Top Bar with Server IP Setup */}
-          <View style={styles.topBar}>
-            <View style={styles.brandingHeader}>
-              <Text style={styles.companyBadge}>SHRESTHA SERVICES</Text>
-              <Text style={styles.appName}>Bachat</Text>
-              <Text style={styles.appTagline}>Enterprise Financial Engine & Khata Ledger</Text>
+          {/* Centered Brand Header */}
+          <View style={styles.topBarCentered}>
+            <View style={styles.brandTitleRow}>
+              <BachatBrandMark isDark={themeMode === 'dark'} size={30} />
+              <Text style={[styles.appName, { color: colors.text }]}>Bachat</Text>
             </View>
-
-            <TouchableOpacity
-              onPress={() => setShowServerModal(true)}
-              style={styles.settingsCog}
-              activeOpacity={0.7}
-            >
-              <Ionicons name="settings-sharp" size={18} color={COLORS.textSecondary} />
-            </TouchableOpacity>
+            <Text style={[styles.appTagline, { color: colors.textSecondary }]}>{t('appTagline')}</Text>
           </View>
 
-          {/* Realistic 3D Interactive Financial Vault Card */}
+          {/* Bachat Hero Growth Logo Illustration */}
           <Animated.View
             style={[
-              styles.card3DContainer,
+              styles.heroLogoContainer,
               {
+                opacity: fadeAnim,
                 transform: [
-                  { perspective: 800 },
-                  { rotateX: cardRotateX },
                   { scale: pulseAnim },
                   { translateX: shakeAnim },
                 ],
               },
             ]}
           >
-            <TouchableOpacity
-              activeOpacity={0.95}
-              onPressIn={handleCardPressIn}
-              onPressOut={handleCardPressOut}
-            >
-              <LinearGradient
-                colors={['#172033', '#0F1626', '#090D18']}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={styles.financialCard}
-              >
-                {/* Metallic Sheen Line */}
-                <View style={styles.cardSheen} />
-
-                <View style={styles.cardHeaderRow}>
-                  <View style={styles.chipAndContactless}>
-                    {/* Realistic EMV Smart Chip */}
-                    <View style={styles.realEmvChip}>
-                      <View style={styles.emvPadTopLeft} />
-                      <View style={styles.emvPadTopRight} />
-                      <View style={styles.emvPadCenter} />
-                      <View style={styles.emvPadBottomLeft} />
-                      <View style={styles.emvPadBottomRight} />
-                    </View>
-                    <Ionicons name="radio-outline" size={18} color="rgba(248, 250, 252, 0.45)" style={styles.contactlessWave} />
-                  </View>
-
-                  <View style={styles.cardBrandWatermark}>
-                    <Text style={styles.cardBankTitle}>SHRESTHA SERVICES</Text>
-                    <Text style={styles.cardBankSub}>PRIVATE WEALTH</Text>
-                  </View>
-                </View>
-
-                <View style={styles.cardNumberContainer}>
-                  <Text style={styles.cardNumberText}>••••  ••••  ••••  8085</Text>
-                </View>
-
-                <View style={styles.cardFooterRow}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.cardLabel}>CARDHOLDER</Text>
-                    <Text style={styles.cardHolderName} numberOfLines={1}>
-                      {user?.fullName?.toUpperCase() || 'SAMARTHA SHRESTHA'}
-                    </Text>
-                  </View>
-
-                  <View style={{ marginRight: 20 }}>
-                    <Text style={styles.cardLabel}>EXPIRES</Text>
-                    <Text style={styles.cardExpiryText}>08/29</Text>
-                  </View>
-
-                  <View style={styles.cardLogoCluster}>
-                    <View style={styles.cardLogoCircleLeft} />
-                    <View style={styles.cardLogoCircleRight} />
-                  </View>
-                </View>
-              </LinearGradient>
-            </TouchableOpacity>
+            <BachatHeroLogo isDark={themeMode === 'dark'} width={240} height={152} />
           </Animated.View>
 
           {/* Mode Switcher Tabs */}
-          <View style={styles.authModeTabs}>
+          <View style={[styles.authModeTabs, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <TouchableOpacity
-              style={[styles.authTab, authMode === 'PIN' && styles.authTabActive]}
+              style={[styles.authTab, authMode === 'PIN' && { backgroundColor: colors.elevated }]}
               onPress={() => {
                 setAuthMode('PIN');
                 setPinError(null);
@@ -483,15 +380,15 @@ export const AuthGate: React.FC = () => {
               <Ionicons
                 name="keypad"
                 size={16}
-                color={authMode === 'PIN' ? COLORS.mint : COLORS.textMuted}
+                color={authMode === 'PIN' ? colors.text : colors.textMuted}
               />
-              <Text style={[styles.authTabText, authMode === 'PIN' && styles.authTabTextActive]}>
-                Quick PIN
+              <Text style={[styles.authTabText, { color: authMode === 'PIN' ? colors.text : colors.textMuted }]}>
+                {t('quickPin')}
               </Text>
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[styles.authTab, authMode === 'CREDENTIALS' && styles.authTabActive]}
+              style={[styles.authTab, authMode === 'CREDENTIALS' && { backgroundColor: colors.elevated }]}
               onPress={() => {
                 setAuthMode('CREDENTIALS');
                 setPinError(null);
@@ -502,10 +399,10 @@ export const AuthGate: React.FC = () => {
               <Ionicons
                 name="person"
                 size={16}
-                color={authMode === 'CREDENTIALS' ? COLORS.mint : COLORS.textMuted}
+                color={authMode === 'CREDENTIALS' ? colors.text : colors.textMuted}
               />
-              <Text style={[styles.authTabText, authMode === 'CREDENTIALS' && styles.authTabTextActive]}>
-                Password Sign In
+              <Text style={[styles.authTabText, { color: authMode === 'CREDENTIALS' ? colors.text : colors.textMuted }]}>
+                {t('passwordSignIn')}
               </Text>
             </TouchableOpacity>
           </View>
@@ -537,15 +434,15 @@ export const AuthGate: React.FC = () => {
           {/* ============================================================= */}
           {authMode === 'PIN' && (
             <View style={styles.pinSection}>
-              <Text style={styles.pinInstruction}>Enter Security PIN</Text>
-              <Text style={styles.pinSubInstruction}>
-                Signed in as {user?.username || username || 'Samartha Shrestha'}
+              <Text style={[styles.pinInstruction, { color: colors.text }]}>{t('enterPin')}</Text>
+              <Text style={[styles.pinSubInstruction, { color: colors.textSecondary }]}>
+                {t('signedInAs')} {user?.username || username || 'Samartha Shrestha'}
               </Text>
 
               {/* PIN Dot Indicators or Loading State */}
               {isSubmitting ? (
                 <View style={[styles.pinDotsRow, { height: 14, alignItems: 'center' }]}>
-                  <ActivityIndicator size="small" color={COLORS.mint} />
+                  <ActivityIndicator size="small" color={colors.text} />
                 </View>
               ) : (
                 <View style={styles.pinDotsRow}>
@@ -556,7 +453,8 @@ export const AuthGate: React.FC = () => {
                         key={idx}
                         style={[
                           styles.pinDot,
-                          filled && styles.pinDotFilled,
+                          { borderColor: colors.borderStrong },
+                          filled && { backgroundColor: colors.text, borderColor: colors.text },
                           pinError ? styles.pinDotError : null,
                         ]}
                       />
@@ -588,13 +486,13 @@ export const AuthGate: React.FC = () => {
                     {row.map(item => (
                       <TouchableOpacity
                         key={item.d}
-                        style={styles.keypadBtn}
+                        style={[styles.keypadBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
                         onPress={() => handleKeyPress(item.d)}
                         activeOpacity={0.65}
                       >
-                        <Text style={styles.keypadNum}>{item.d}</Text>
+                        <Text style={[styles.keypadNum, { color: colors.text }]}>{item.d}</Text>
                         {item.sub ? (
-                          <Text style={styles.keypadLetters}>{item.sub}</Text>
+                          <Text style={[styles.keypadLetters, { color: colors.textMuted }]}>{item.sub}</Text>
                         ) : null}
                       </TouchableOpacity>
                     ))}
@@ -607,6 +505,7 @@ export const AuthGate: React.FC = () => {
                   <TouchableOpacity
                     style={[
                       styles.keypadBtn,
+                      { backgroundColor: colors.surface, borderColor: colors.border },
                       (!isBiometricSupported || !isBiometricEnrolled) && { opacity: 0.35 },
                     ]}
                     onPress={handleBiometricPress}
@@ -616,27 +515,27 @@ export const AuthGate: React.FC = () => {
                     <Ionicons
                       name={biometricType === 'Face ID' ? 'scan' : 'finger-print'}
                       size={26}
-                      color={COLORS.mint}
+                      color={colors.success}
                     />
                   </TouchableOpacity>
 
                   {/* Digit 0 */}
                   <TouchableOpacity
-                    style={styles.keypadBtn}
+                    style={[styles.keypadBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
                     onPress={() => handleKeyPress('0')}
                     activeOpacity={0.65}
                   >
-                    <Text style={styles.keypadNum}>0</Text>
-                    <Text style={styles.keypadLetters}>+</Text>
+                    <Text style={[styles.keypadNum, { color: colors.text }]}>0</Text>
+                    <Text style={[styles.keypadLetters, { color: colors.textMuted }]}>+</Text>
                   </TouchableOpacity>
 
                   {/* Backspace Delete */}
                   <TouchableOpacity
-                    style={styles.keypadBtn}
+                    style={[styles.keypadBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
                     onPress={handleDelete}
                     activeOpacity={0.65}
                   >
-                    <Ionicons name="backspace-outline" size={22} color={COLORS.textSecondary} />
+                    <Ionicons name="backspace-outline" size={22} color={colors.textSecondary} />
                   </TouchableOpacity>
                 </View>
               </View>
@@ -647,7 +546,7 @@ export const AuthGate: React.FC = () => {
                 onPress={() => setShowForgotPinModal(true)}
                 activeOpacity={0.7}
               >
-                <Text style={styles.forgotPinText}>Forgot Security PIN?</Text>
+                <Text style={[styles.forgotPinText, { color: colors.textSecondary }]}>{t('forgotPinLink')}</Text>
               </TouchableOpacity>
             </View>
           )}
@@ -658,52 +557,70 @@ export const AuthGate: React.FC = () => {
           {authMode === 'CREDENTIALS' && (
             <View style={styles.credSection}>
               {/* Sign In vs Create Account Sub-toggle */}
-              <View style={styles.subToggleContainer}>
+              <View style={[styles.subToggleContainer, { backgroundColor: colors.surface, borderColor: colors.border }]}>
                 <TouchableOpacity
-                  style={[styles.subToggleBtn, !isRegister && styles.subToggleBtnActive]}
+                  style={[
+                    styles.subToggleBtn,
+                    !isRegister && [styles.subToggleBtnActive, { backgroundColor: colors.elevated }],
+                  ]}
                   onPress={() => {
                     setIsRegister(false);
                     setCredError(null);
                   }}
                   activeOpacity={0.8}
                 >
-                  <Text style={[styles.subToggleText, !isRegister && styles.subToggleTextActive]}>
-                    Sign In
+                  <Text
+                    style={[
+                      styles.subToggleText,
+                      { color: colors.textMuted },
+                      !isRegister && [styles.subToggleTextActive, { color: colors.text }],
+                    ]}
+                  >
+                    {t('signInTab')}
                   </Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
-                  style={[styles.subToggleBtn, isRegister && styles.subToggleBtnActive]}
+                  style={[
+                    styles.subToggleBtn,
+                    isRegister && [styles.subToggleBtnActive, { backgroundColor: colors.elevated }],
+                  ]}
                   onPress={() => {
                     setIsRegister(true);
                     setCredError(null);
                   }}
                   activeOpacity={0.8}
                 >
-                  <Text style={[styles.subToggleText, isRegister && styles.subToggleTextActive]}>
-                    Create Account
+                  <Text
+                    style={[
+                      styles.subToggleText,
+                      { color: colors.textMuted },
+                      isRegister && [styles.subToggleTextActive, { color: colors.text }],
+                    ]}
+                  >
+                    {t('createAccountTab')}
                   </Text>
                 </TouchableOpacity>
               </View>
 
               {!isRegister ? (
                 /* Sign In Form */
-                <View style={styles.formContainer}>
-                  <Text style={styles.formTitle}>Corporate Sign In</Text>
-                  <Text style={styles.formSubtitle}>
-                    Access executive daybook, client accounts, and treasury
+                <View style={[styles.formContainer, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                  <Text style={[styles.formTitle, { color: colors.text }]}>{t('corporateSignIn')}</Text>
+                  <Text style={[styles.formSubtitle, { color: colors.textSecondary }]}>
+                    {t('corporateSignInSub')}
                   </Text>
 
                   <View style={styles.inputGroup}>
-                    <Text style={styles.inputLabel}>Corporate Email</Text>
-                    <View style={styles.inputFieldWrapper}>
-                      <Ionicons name="mail-outline" size={18} color={COLORS.textSecondary} />
+                    <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>{t('corporateEmail')}</Text>
+                    <View style={[styles.inputFieldWrapper, { backgroundColor: colors.canvas, borderColor: colors.border }]}>
+                      <Ionicons name="mail-outline" size={18} color={colors.textSecondary} />
                       <TextInput
-                        style={styles.textInput}
+                        style={[styles.textInput, { color: colors.text }]}
                         value={username}
                         onChangeText={setUsername}
                         placeholder="samartha.shrestha@gmail.com"
-                        placeholderTextColor={COLORS.textMuted}
+                        placeholderTextColor={colors.textMuted}
                         autoCapitalize="none"
                         keyboardType="email-address"
                       />
@@ -712,24 +629,24 @@ export const AuthGate: React.FC = () => {
 
                   <View style={styles.inputGroup}>
                     <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                      <Text style={styles.inputLabel}>Password</Text>
+                      <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>{t('passwordLabel')}</Text>
                       <TouchableOpacity
                         onPress={() => {
                           setForgotEmail(username);
                           setShowForgotPasswordModal(true);
                         }}
                       >
-                        <Text style={styles.forgotPassText}>Forgot Password?</Text>
+                        <Text style={[styles.forgotPassText, { color: colors.textSecondary }]}>{t('forgotPasswordLink')}</Text>
                       </TouchableOpacity>
                     </View>
-                    <View style={styles.inputFieldWrapper}>
-                      <Ionicons name="key-outline" size={18} color={COLORS.textSecondary} />
+                    <View style={[styles.inputFieldWrapper, { backgroundColor: colors.canvas, borderColor: colors.border }]}>
+                      <Ionicons name="key-outline" size={18} color={colors.textSecondary} />
                       <TextInput
-                        style={styles.textInput}
+                        style={[styles.textInput, { color: colors.text }]}
                         value={password}
                         onChangeText={setPassword}
                         placeholder="••••••••••••"
-                        placeholderTextColor={COLORS.textMuted}
+                        placeholderTextColor={colors.textMuted}
                         secureTextEntry={!showPassword}
                         autoCapitalize="none"
                       />
@@ -740,67 +657,62 @@ export const AuthGate: React.FC = () => {
                         <Ionicons
                           name={showPassword ? 'eye-off-outline' : 'eye-outline'}
                           size={20}
-                          color={COLORS.textSecondary}
+                          color={colors.textSecondary}
                         />
                       </TouchableOpacity>
                     </View>
                   </View>
 
                   <TouchableOpacity
-                    style={[styles.primaryActionBtn, isSubmitting && { opacity: 0.7 }]}
+                    style={[styles.primaryActionBtn, { backgroundColor: colors.actionPrimary }, isSubmitting && { opacity: 0.7 }]}
                     onPress={handleCredentialsSubmit}
                     disabled={isSubmitting}
                     activeOpacity={0.85}
                   >
-                    <LinearGradient
-                      colors={[COLORS.emerald, '#059669']}
-                      start={{ x: 0, y: 0 }}
-                      end={{ x: 1, y: 0 }}
-                      style={styles.primaryGradient}
-                    >
+                    <View style={styles.primaryGradient}>
                       {isSubmitting ? (
-                        <ActivityIndicator size="small" color="#FFFFFF" />
+                        <ActivityIndicator size="small" color={colors.actionPrimaryText} />
                       ) : (
                         <>
-                          <Text style={styles.primaryActionBtnText}>Sign In to Bachat</Text>
-                          <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />
+                          <Text style={[styles.primaryActionBtnText, { color: colors.actionPrimaryText }]}>{t('signInBtn')}</Text>
+                          <Ionicons name="arrow-forward" size={18} color={colors.actionPrimaryText} />
                         </>
                       )}
-                    </LinearGradient>
+                    </View>
                   </TouchableOpacity>
                 </View>
               ) : (
                 /* Registration Form */
-                <View style={styles.formContainer}>
-                  <Text style={styles.formTitle}>Create Corporate Account</Text>
-                  <Text style={styles.formSubtitle}>
-                    Register a new Shrestha Services member profile
+                <View style={[styles.formContainer, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                  <Text style={[styles.formTitle, { color: colors.text }]}>{t('createCorporateAccount')}</Text>
+                  <Text style={[styles.formSubtitle, { color: colors.textSecondary }]}>
+                    {t('createAccountSub')}
                   </Text>
 
                   <View style={styles.inputGroup}>
-                    <Text style={styles.inputLabel}>Full Legal Name</Text>
-                    <View style={styles.inputFieldWrapper}>
-                      <Ionicons name="person-outline" size={18} color={COLORS.textSecondary} />
+                    <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>{t('fullLegalName')}</Text>
+                    <View style={[styles.inputFieldWrapper, { backgroundColor: colors.canvas, borderColor: colors.border }]}>
+                      <Ionicons name="person-outline" size={18} color={colors.textSecondary} />
                       <TextInput
-                        style={styles.textInput}
+                        style={[styles.textInput, { color: colors.text }]}
                         value={regFullName}
                         onChangeText={setRegFullName}
                         placeholder="Samartha Shrestha"
-                        placeholderTextColor={COLORS.textMuted}
+                        placeholderTextColor={colors.textMuted}
                       />
                     </View>
                   </View>
 
                   <View style={styles.inputGroup}>
-                    <Text style={styles.inputLabel}>Corporate Email</Text>
-                    <View style={styles.inputFieldWrapper}>
-                      <Ionicons name="mail-outline" size={18} color={COLORS.textSecondary} />
+                    <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>{t('corporateEmail')}</Text>
+                    <View style={[styles.inputFieldWrapper, { backgroundColor: colors.canvas, borderColor: colors.border }]}>
+                      <Ionicons name="mail-outline" size={18} color={colors.textSecondary} />
                       <TextInput
-                        style={styles.textInput}
+                        style={[styles.textInput, { color: colors.text }]}
                         value={regEmail}
                         onChangeText={setRegEmail}
                         placeholder="samartha.shrestha@gmail.com"
-                        placeholderTextColor={COLORS.textMuted}
+                        placeholderTextColor={colors.textMuted}
                         autoCapitalize="none"
                         keyboardType="email-address"
                       />
@@ -808,15 +720,15 @@ export const AuthGate: React.FC = () => {
                   </View>
 
                   <View style={styles.inputGroup}>
-                    <Text style={styles.inputLabel}>Password (Min 6 chars)</Text>
-                    <View style={styles.inputFieldWrapper}>
-                      <Ionicons name="key-outline" size={18} color={COLORS.textSecondary} />
+                    <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>{t('passwordMin6')}</Text>
+                    <View style={[styles.inputFieldWrapper, { backgroundColor: colors.canvas, borderColor: colors.border }]}>
+                      <Ionicons name="key-outline" size={18} color={colors.textSecondary} />
                       <TextInput
-                        style={styles.textInput}
+                        style={[styles.textInput, { color: colors.text }]}
                         value={regPassword}
                         onChangeText={setRegPassword}
                         placeholder="••••••••••••"
-                        placeholderTextColor={COLORS.textMuted}
+                        placeholderTextColor={colors.textMuted}
                         secureTextEntry
                         autoCapitalize="none"
                       />
@@ -824,15 +736,15 @@ export const AuthGate: React.FC = () => {
                   </View>
 
                   <View style={styles.inputGroup}>
-                    <Text style={styles.inputLabel}>Confirm Password</Text>
-                    <View style={styles.inputFieldWrapper}>
-                      <Ionicons name="lock-closed-outline" size={18} color={COLORS.textSecondary} />
+                    <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>{t('confirmPassword')}</Text>
+                    <View style={[styles.inputFieldWrapper, { backgroundColor: colors.canvas, borderColor: colors.border }]}>
+                      <Ionicons name="lock-closed-outline" size={18} color={colors.textSecondary} />
                       <TextInput
-                        style={styles.textInput}
+                        style={[styles.textInput, { color: colors.text }]}
                         value={regConfirmPassword}
                         onChangeText={setRegConfirmPassword}
                         placeholder="••••••••••••"
-                        placeholderTextColor={COLORS.textMuted}
+                        placeholderTextColor={colors.textMuted}
                         secureTextEntry
                         autoCapitalize="none"
                       />
@@ -841,15 +753,15 @@ export const AuthGate: React.FC = () => {
 
                   <View style={{ flexDirection: 'row', gap: 12 }}>
                     <View style={[styles.inputGroup, { flex: 1 }]}>
-                      <Text style={styles.inputLabel}>Security PIN (4-6)</Text>
-                      <View style={styles.inputFieldWrapper}>
-                        <Ionicons name="keypad-outline" size={18} color={COLORS.textSecondary} />
+                      <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>{t('pinRange')}</Text>
+                      <View style={[styles.inputFieldWrapper, { backgroundColor: colors.canvas, borderColor: colors.border }]}>
+                        <Ionicons name="keypad-outline" size={18} color={colors.textSecondary} />
                         <TextInput
-                          style={styles.textInput}
+                          style={[styles.textInput, { color: colors.text }]}
                           value={regPin}
                           onChangeText={setRegPin}
-                          placeholder="Required"
-                          placeholderTextColor={COLORS.textMuted}
+                          placeholder="1234"
+                          placeholderTextColor={colors.textMuted}
                           keyboardType="numeric"
                           maxLength={6}
                           secureTextEntry
@@ -858,15 +770,15 @@ export const AuthGate: React.FC = () => {
                     </View>
 
                     <View style={[styles.inputGroup, { flex: 1 }]}>
-                      <Text style={styles.inputLabel}>Confirm PIN</Text>
-                      <View style={styles.inputFieldWrapper}>
-                        <Ionicons name="shield-outline" size={18} color={COLORS.textSecondary} />
+                      <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>{t('confirmPin')}</Text>
+                      <View style={[styles.inputFieldWrapper, { backgroundColor: colors.canvas, borderColor: colors.border }]}>
+                        <Ionicons name="shield-outline" size={18} color={colors.textSecondary} />
                         <TextInput
-                          style={styles.textInput}
+                          style={[styles.textInput, { color: colors.text }]}
                           value={regConfirmPin}
                           onChangeText={setRegConfirmPin}
-                          placeholder="Repeat PIN"
-                          placeholderTextColor={COLORS.textMuted}
+                          placeholder="1234"
+                          placeholderTextColor={colors.textMuted}
                           keyboardType="numeric"
                           maxLength={6}
                           secureTextEntry
@@ -876,26 +788,21 @@ export const AuthGate: React.FC = () => {
                   </View>
 
                   <TouchableOpacity
-                    style={[styles.primaryActionBtn, isSubmitting && { opacity: 0.7 }]}
+                    style={[styles.primaryActionBtn, { backgroundColor: colors.actionPrimary }, isSubmitting && { opacity: 0.7 }]}
                     onPress={handleRegisterSubmit}
                     disabled={isSubmitting}
                     activeOpacity={0.85}
                   >
-                    <LinearGradient
-                      colors={[COLORS.indigo, '#4F46E5']}
-                      start={{ x: 0, y: 0 }}
-                      end={{ x: 1, y: 0 }}
-                      style={styles.primaryGradient}
-                    >
+                    <View style={styles.primaryGradient}>
                       {isSubmitting ? (
-                        <ActivityIndicator size="small" color="#FFFFFF" />
+                        <ActivityIndicator size="small" color={colors.actionPrimaryText} />
                       ) : (
                         <>
-                          <Text style={styles.primaryActionBtnText}>Create Corporate Account</Text>
-                          <Ionicons name="checkmark-circle-outline" size={18} color="#FFFFFF" />
+                          <Text style={[styles.primaryActionBtnText, { color: colors.actionPrimaryText }]}>{t('createAccountBtn')}</Text>
+                          <Ionicons name="checkmark-circle-outline" size={18} color={colors.actionPrimaryText} />
                         </>
                       )}
-                    </LinearGradient>
+                    </View>
                   </TouchableOpacity>
                 </View>
               )}
@@ -903,12 +810,13 @@ export const AuthGate: React.FC = () => {
           )}
 
           {/* Footer Indicator */}
-          <View style={styles.footerNote}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Ionicons name="lock-closed" size={13} color={COLORS.mint} />
-              <Text style={styles.footerNoteText}>Shrestha Financial Network • 256-bit Encrypted</Text>
+          <View style={[styles.footerNote, { borderTopColor: colors.border, justifyContent: 'center' }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+              <Ionicons name="lock-closed" size={13} color={colors.mint} />
+              <Text style={[styles.footerNoteText, { color: colors.textMuted }]} numberOfLines={1}>
+                {t('footerEncrypted')}
+              </Text>
             </View>
-            <Text style={styles.footerIpText}>Port 8085</Text>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -922,45 +830,45 @@ export const AuthGate: React.FC = () => {
         animationType="fade"
         onRequestClose={() => setShowForgotPinModal(false)}
       >
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalContainer}>
-            <View style={styles.modalIconWrap}>
-              <Ionicons name="finger-print" size={32} color={COLORS.mint} />
+        <View style={[styles.modalBackdrop, { backgroundColor: colors.overlay }]}>
+          <View style={[styles.modalContainer, { backgroundColor: colors.surface, borderColor: colors.borderStrong }]}>
+            <View style={[styles.modalIconWrap, { backgroundColor: colors.elevated, borderColor: colors.borderStrong }]}>
+              <Ionicons name="finger-print" size={30} color={colors.text} />
             </View>
 
-            <Text style={styles.modalTitle}>Forgot your security PIN?</Text>
-            <Text style={styles.modalBody}>
-              You can securely access your account using your registered biometric authentication, if you previously enabled it on this device.
+            <Text style={[styles.modalTitle, { color: colors.text }]}>{t('forgotPinTitle')}</Text>
+            <Text style={[styles.modalBody, { color: colors.textSecondary }]}>
+              {t('forgotPinBody')}
             </Text>
 
             <View style={styles.modalButtons}>
               {/* Option 1: Continue with Biometrics */}
               <TouchableOpacity
-                style={styles.modalActionPrimary}
+                style={[styles.modalActionPrimary, { backgroundColor: colors.actionPrimary }]}
                 onPress={handleContinueWithBiometrics}
                 activeOpacity={0.8}
               >
                 <Ionicons
                   name={biometricType === 'Face ID' ? 'scan' : 'finger-print'}
                   size={18}
-                  color="#FFFFFF"
+                  color={colors.actionPrimaryText}
                 />
-                <Text style={styles.modalActionPrimaryText}>
-                  Continue with {biometricType}
+                <Text style={[styles.modalActionPrimaryText, { color: colors.actionPrimaryText }]}>
+                  {t('continueWith')} {biometricType}
                 </Text>
               </TouchableOpacity>
 
               {/* Option 2: Reset Security PIN */}
               <TouchableOpacity
-                style={styles.modalActionSecondary}
+                style={[styles.modalActionSecondary, { backgroundColor: colors.elevated, borderColor: colors.border }]}
                 onPress={() => {
                   setShowForgotPinModal(false);
                   setShowResetPinModal(true);
                 }}
                 activeOpacity={0.8}
               >
-                <Ionicons name="key-outline" size={18} color={COLORS.mint} />
-                <Text style={styles.modalActionSecondaryText}>Reset Security PIN</Text>
+                <Ionicons name="key-outline" size={18} color={colors.text} />
+                <Text style={[styles.modalActionSecondaryText, { color: colors.text }]}>{t('resetPinAction')}</Text>
               </TouchableOpacity>
 
               {/* Option 3: Cancel */}
@@ -969,7 +877,7 @@ export const AuthGate: React.FC = () => {
                 onPress={() => setShowForgotPinModal(false)}
                 activeOpacity={0.8}
               >
-                <Text style={styles.modalActionCancelText}>Cancel</Text>
+                <Text style={[styles.modalActionCancelText, { color: colors.textMuted }]}>{t('cancel')}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -987,46 +895,46 @@ export const AuthGate: React.FC = () => {
       >
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={styles.modalBackdrop}
+          style={[styles.modalBackdrop, { backgroundColor: colors.overlay }]}
         >
-          <View style={styles.modalContainer}>
-            <Text style={styles.modalTitle}>Reset Security PIN</Text>
-            <Text style={styles.modalBody}>
+          <View style={[styles.modalContainer, { backgroundColor: colors.surface, borderColor: colors.borderStrong }]}>
+            <Text style={[styles.modalTitle, { color: colors.text }]}>{t('resetPinAction')}</Text>
+            <Text style={[styles.modalBody, { color: colors.textSecondary }]}>
               Verify your corporate password to assign a new 4-digit security PIN.
             </Text>
 
             {resetPinError && (
-              <View style={styles.errorBanner}>
-                <Ionicons name="alert-circle" size={16} color={COLORS.error} />
-                <Text style={styles.errorBannerText}>{resetPinError}</Text>
+              <View style={[styles.errorBanner, { backgroundColor: colors.dangerWash, borderColor: colors.error }]}>
+                <Ionicons name="alert-circle" size={16} color={colors.error} />
+                <Text style={[styles.errorBannerText, { color: colors.error }]}>{resetPinError}</Text>
               </View>
             )}
 
             <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>Account Password</Text>
-              <View style={styles.inputFieldWrapper}>
-                <Ionicons name="key-outline" size={16} color={COLORS.textSecondary} />
+              <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>{t('passwordLabel')}</Text>
+              <View style={[styles.inputFieldWrapper, { backgroundColor: colors.canvas, borderColor: colors.border }]}>
+                <Ionicons name="key-outline" size={16} color={colors.textSecondary} />
                 <TextInput
-                  style={styles.textInput}
+                  style={[styles.textInput, { color: colors.text }]}
                   value={resetPinPass}
                   onChangeText={setResetPinPass}
-                  placeholder="Corporate password"
-                  placeholderTextColor={COLORS.textMuted}
+                  placeholder="••••••••••••"
+                  placeholderTextColor={colors.textMuted}
                   secureTextEntry
                 />
               </View>
             </View>
 
             <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>New Security PIN (4-6 digits)</Text>
-              <View style={styles.inputFieldWrapper}>
-                <Ionicons name="keypad-outline" size={16} color={COLORS.textSecondary} />
+              <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>{t('pinRange')}</Text>
+              <View style={[styles.inputFieldWrapper, { backgroundColor: colors.canvas, borderColor: colors.border }]}>
+                <Ionicons name="keypad-outline" size={16} color={colors.textSecondary} />
                 <TextInput
-                  style={styles.textInput}
+                  style={[styles.textInput, { color: colors.text }]}
                   value={resetPinNew}
                   onChangeText={setResetPinNew}
-                  placeholder="New PIN"
-                  placeholderTextColor={COLORS.textMuted}
+                  placeholder="1234"
+                  placeholderTextColor={colors.textMuted}
                   keyboardType="numeric"
                   maxLength={6}
                   secureTextEntry
@@ -1035,15 +943,15 @@ export const AuthGate: React.FC = () => {
             </View>
 
             <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>Confirm New Security PIN</Text>
-              <View style={styles.inputFieldWrapper}>
-                <Ionicons name="shield-outline" size={16} color={COLORS.textSecondary} />
+              <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>{t('confirmPin')}</Text>
+              <View style={[styles.inputFieldWrapper, { backgroundColor: colors.canvas, borderColor: colors.border }]}>
+                <Ionicons name="shield-outline" size={16} color={colors.textSecondary} />
                 <TextInput
-                  style={styles.textInput}
+                  style={[styles.textInput, { color: colors.text }]}
                   value={resetPinConfirm}
                   onChangeText={setResetPinConfirm}
-                  placeholder="Confirm new PIN"
-                  placeholderTextColor={COLORS.textMuted}
+                  placeholder="1234"
+                  placeholderTextColor={colors.textMuted}
                   keyboardType="numeric"
                   maxLength={6}
                   secureTextEntry
@@ -1053,15 +961,15 @@ export const AuthGate: React.FC = () => {
 
             <View style={styles.modalButtons}>
               <TouchableOpacity
-                style={styles.modalActionPrimary}
+                style={[styles.modalActionPrimary, { backgroundColor: colors.actionPrimary }]}
                 onPress={handleResetPinSubmit}
                 disabled={isSubmitting}
                 activeOpacity={0.8}
               >
                 {isSubmitting ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
+                  <ActivityIndicator size="small" color={colors.actionPrimaryText} />
                 ) : (
-                  <Text style={styles.modalActionPrimaryText}>Save New PIN</Text>
+                  <Text style={[styles.modalActionPrimaryText, { color: colors.actionPrimaryText }]}>Save New PIN</Text>
                 )}
               </TouchableOpacity>
 
@@ -1070,7 +978,7 @@ export const AuthGate: React.FC = () => {
                 onPress={() => setShowResetPinModal(false)}
                 activeOpacity={0.8}
               >
-                <Text style={styles.modalActionCancelText}>Cancel</Text>
+                <Text style={[styles.modalActionCancelText, { color: colors.textMuted }]}>{t('cancel')}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -1088,34 +996,34 @@ export const AuthGate: React.FC = () => {
       >
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={styles.modalBackdrop}
+          style={[styles.modalBackdrop, { backgroundColor: colors.overlay }]}
         >
-          <View style={styles.modalContainer}>
-            <Text style={styles.modalTitle}>Password Recovery</Text>
-            <Text style={styles.modalBody}>
+          <View style={[styles.modalContainer, { backgroundColor: colors.surface, borderColor: colors.borderStrong }]}>
+            <Text style={[styles.modalTitle, { color: colors.text }]}>{t('passwordRecoveryTitle')}</Text>
+            <Text style={[styles.modalBody, { color: colors.textSecondary }]}>
               {forgotStep === 1
                 ? 'Enter your corporate email to generate a secure recovery verification code.'
                 : 'Enter the 6-digit verification code and set your new password.'}
             </Text>
 
             {forgotMsg && (
-              <View style={[styles.successBanner, { marginBottom: 16 }]}>
-                <Ionicons name="information-circle" size={16} color={COLORS.mint} />
-                <Text style={styles.successBannerText}>{forgotMsg}</Text>
+              <View style={[styles.successBanner, { backgroundColor: colors.primaryWash, borderColor: colors.primary, marginBottom: 16 }]}>
+                <Ionicons name="information-circle" size={16} color={colors.mint} />
+                <Text style={[styles.successBannerText, { color: colors.mint }]}>{forgotMsg}</Text>
               </View>
             )}
 
             {forgotStep === 1 ? (
               <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>Corporate Email</Text>
-                <View style={styles.inputFieldWrapper}>
-                  <Ionicons name="mail-outline" size={16} color={COLORS.textSecondary} />
+                <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>{t('corporateEmail')}</Text>
+                <View style={[styles.inputFieldWrapper, { backgroundColor: colors.canvas, borderColor: colors.border }]}>
+                  <Ionicons name="mail-outline" size={16} color={colors.textSecondary} />
                   <TextInput
-                    style={styles.textInput}
+                    style={[styles.textInput, { color: colors.text }]}
                     value={forgotEmail}
                     onChangeText={setForgotEmail}
-                    placeholder="handler@shrestha.com"
-                    placeholderTextColor={COLORS.textMuted}
+                    placeholder="user@shrestha.com"
+                    placeholderTextColor={colors.textMuted}
                     autoCapitalize="none"
                     keyboardType="email-address"
                   />
@@ -1124,15 +1032,15 @@ export const AuthGate: React.FC = () => {
             ) : (
               <>
                 <View style={styles.inputGroup}>
-                  <Text style={styles.inputLabel}>6-Digit Verification Code</Text>
-                  <View style={styles.inputFieldWrapper}>
-                    <Ionicons name="keypad-outline" size={16} color={COLORS.textSecondary} />
+                  <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>6-Digit Verification Code</Text>
+                  <View style={[styles.inputFieldWrapper, { backgroundColor: colors.canvas, borderColor: colors.border }]}>
+                    <Ionicons name="keypad-outline" size={16} color={colors.textSecondary} />
                     <TextInput
-                      style={styles.textInput}
+                      style={[styles.textInput, { color: colors.text }]}
                       value={forgotOtp}
                       onChangeText={setForgotOtp}
                       placeholder="123456"
-                      placeholderTextColor={COLORS.textMuted}
+                      placeholderTextColor={colors.textMuted}
                       keyboardType="numeric"
                       maxLength={6}
                     />
@@ -1140,15 +1048,15 @@ export const AuthGate: React.FC = () => {
                 </View>
 
                 <View style={styles.inputGroup}>
-                  <Text style={styles.inputLabel}>New Corporate Password</Text>
-                  <View style={styles.inputFieldWrapper}>
-                    <Ionicons name="key-outline" size={16} color={COLORS.textSecondary} />
+                  <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>New Corporate Password</Text>
+                  <View style={[styles.inputFieldWrapper, { backgroundColor: colors.canvas, borderColor: colors.border }]}>
+                    <Ionicons name="key-outline" size={16} color={colors.textSecondary} />
                     <TextInput
-                      style={styles.textInput}
+                      style={[styles.textInput, { color: colors.text }]}
                       value={forgotNewPass}
                       onChangeText={setForgotNewPass}
                       placeholder="••••••••••••"
-                      placeholderTextColor={COLORS.textMuted}
+                      placeholderTextColor={colors.textMuted}
                       secureTextEntry
                       autoCapitalize="none"
                     />
@@ -1159,15 +1067,15 @@ export const AuthGate: React.FC = () => {
 
             <View style={styles.modalButtons}>
               <TouchableOpacity
-                style={styles.modalActionPrimary}
+                style={[styles.modalActionPrimary, { backgroundColor: colors.actionPrimary }]}
                 onPress={forgotStep === 1 ? handleForgotPasswordRequest : handleResetPasswordSubmit}
                 disabled={isSubmitting}
                 activeOpacity={0.8}
               >
                 {isSubmitting ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
+                  <ActivityIndicator size="small" color={colors.actionPrimaryText} />
                 ) : (
-                  <Text style={styles.modalActionPrimaryText}>
+                  <Text style={[styles.modalActionPrimaryText, { color: colors.actionPrimaryText }]}>
                     {forgotStep === 1 ? 'Send Recovery Code' : 'Update Password'}
                   </Text>
                 )}
@@ -1182,67 +1090,7 @@ export const AuthGate: React.FC = () => {
                 }}
                 activeOpacity={0.8}
               >
-                <Text style={styles.modalActionCancelText}>Cancel</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
-
-      {/* ============================================================= */}
-      {/* MODAL: SERVER IP CONFIGURATION                                */}
-      {/* ============================================================= */}
-      <Modal
-        visible={showServerModal}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setShowServerModal(false)}
-      >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={styles.modalBackdrop}
-        >
-          <View style={styles.modalContainer}>
-            <Text style={styles.modalTitle}>Backend IP Gateway</Text>
-            <Text style={styles.modalBody}>
-              Configure the host machine IP address running the PostgreSQL backend (port 8085).
-            </Text>
-
-            <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>Server IP Address</Text>
-              <View style={styles.inputFieldWrapper}>
-                <Ionicons name="globe-outline" size={16} color={COLORS.textSecondary} />
-                <TextInput
-                  style={styles.textInput}
-                  value={serverIpInput}
-                  onChangeText={setServerIpInput}
-                  placeholder="10.24.73.99"
-                  placeholderTextColor={COLORS.textMuted}
-                />
-              </View>
-            </View>
-
-            <View style={styles.modalButtons}>
-              <TouchableOpacity
-                style={styles.modalActionPrimary}
-                onPress={async () => {
-                  if (serverIpInput.trim()) {
-                    await serverStorage.saveServerIp(serverIpInput.trim());
-                    setCurrentIp(serverIpInput.trim());
-                  }
-                  setShowServerModal(false);
-                }}
-                activeOpacity={0.8}
-              >
-                <Text style={styles.modalActionPrimaryText}>Save Connection IP</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.modalActionCancel}
-                onPress={() => setShowServerModal(false)}
-                activeOpacity={0.8}
-              >
-                <Text style={styles.modalActionCancelText}>Close</Text>
+                <Text style={[styles.modalActionCancelText, { color: colors.textMuted }]}>{t('cancel')}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -1259,24 +1107,19 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingHorizontal: 20,
-    paddingTop: 10,
+    paddingTop: 14,
     paddingBottom: 40,
   },
-  topBar: {
+  topBarCentered: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 4,
+    marginBottom: 8,
+  },
+  brandTitleRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: 16,
-  },
-  brandingHeader: {
-    flex: 1,
-  },
-  companyBadge: {
-    color: COLORS.mint,
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 2,
-    marginBottom: 4,
+    alignItems: 'center',
+    gap: 8,
   },
   appName: {
     color: COLORS.textPrimary,
@@ -1286,28 +1129,24 @@ const styles = StyleSheet.create({
   },
   appTagline: {
     color: COLORS.textSecondary,
-    fontSize: 12,
-    marginTop: 2,
+    fontSize: 13,
+    marginTop: 4,
+    textAlign: 'center',
   },
-  settingsCog: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: COLORS.surface,
+  heroLogoContainer: {
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: COLORS.border,
+    marginVertical: 8,
   },
 
   // 3D Realistic Card Styles
   card3DContainer: {
-    marginVertical: 12,
-    shadowColor: COLORS.emerald,
-    shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.22,
-    shadowRadius: 18,
-    elevation: 10,
+    marginVertical: 14,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.35,
+    shadowRadius: 16,
+    elevation: 8,
   },
   financialCard: {
     borderRadius: 20,
@@ -1565,18 +1404,13 @@ const styles = StyleSheet.create({
     width: 12,
     height: 12,
     borderRadius: 6,
-    borderWidth: 2,
+    borderWidth: 1.5,
     borderColor: COLORS.borderLight,
     backgroundColor: 'transparent',
   },
   pinDotFilled: {
-    backgroundColor: COLORS.mint,
-    borderColor: COLORS.emerald,
-    shadowColor: COLORS.emerald,
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.7,
-    shadowRadius: 6,
-    elevation: 4,
+    backgroundColor: COLORS.textPrimary,
+    borderColor: COLORS.textPrimary,
   },
   pinDotError: {
     borderColor: COLORS.error,
@@ -1586,7 +1420,7 @@ const styles = StyleSheet.create({
   // Keypad
   keypad: {
     width: KEYPAD_WIDTH,
-    gap: 12,
+    gap: 14,
   },
   keypadRow: {
     flexDirection: 'row',
@@ -1596,24 +1430,19 @@ const styles = StyleSheet.create({
     width: KEYPAD_BUTTON_SIZE,
     height: KEYPAD_BUTTON_SIZE,
     borderRadius: KEYPAD_BUTTON_SIZE / 2,
-    backgroundColor: '#111827',
+    backgroundColor: COLORS.surface,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
-    shadowRadius: 4,
-    elevation: 2,
+    borderColor: COLORS.border,
   },
   keypadNum: {
-    color: '#F8FAFC',
+    color: COLORS.textPrimary,
     fontSize: 22,
     fontWeight: '600',
   },
   keypadLetters: {
-    color: '#94A3B8',
+    color: COLORS.textMuted,
     fontSize: 9,
     fontWeight: '700',
     letterSpacing: 1.5,
@@ -1625,7 +1454,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   forgotPinText: {
-    color: COLORS.mint,
+    color: COLORS.textSecondary,
     fontSize: 14,
     fontWeight: '600',
     textAlign: 'center',
@@ -1677,7 +1506,7 @@ const styles = StyleSheet.create({
   },
   formSubtitle: {
     color: COLORS.textSecondary,
-    fontSize: 12,
+    fontSize: 13,
     marginBottom: 18,
   },
   inputGroup: {
@@ -1685,7 +1514,7 @@ const styles = StyleSheet.create({
   },
   inputLabel: {
     color: COLORS.textSecondary,
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '600',
     marginBottom: 6,
   },
@@ -1696,39 +1525,35 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1,
     borderColor: COLORS.border,
-    paddingHorizontal: 12,
-    height: 48,
+    paddingHorizontal: 14,
+    height: 50,
     gap: 10,
   },
   textInput: {
     flex: 1,
     color: COLORS.textPrimary,
-    fontSize: 14,
+    fontSize: 15,
   },
   forgotPassText: {
-    color: COLORS.mint,
-    fontSize: 12,
+    color: COLORS.textSecondary,
+    fontSize: 13,
     fontWeight: '600',
   },
   primaryActionBtn: {
-    borderRadius: 14,
+    borderRadius: 12,
+    backgroundColor: Design.color.actionPrimary,
     overflow: 'hidden',
-    marginTop: 8,
-    shadowColor: COLORS.emerald,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 4,
+    marginTop: 10,
   },
   primaryGradient: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 14,
+    paddingVertical: 15,
     gap: 8,
   },
   primaryActionBtnText: {
-    color: '#FFFFFF',
+    color: Design.color.actionPrimaryText,
     fontSize: 15,
     fontWeight: '700',
   },
@@ -1780,13 +1605,13 @@ const styles = StyleSheet.create({
     width: 60,
     height: 60,
     borderRadius: 30,
-    backgroundColor: 'rgba(16, 185, 129, 0.15)',
+    backgroundColor: COLORS.surfaceElevated,
     alignItems: 'center',
     justifyContent: 'center',
     alignSelf: 'center',
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: 'rgba(110, 231, 183, 0.3)',
+    borderColor: COLORS.borderLight,
   },
   modalTitle: {
     color: COLORS.textPrimary,
@@ -1810,13 +1635,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: COLORS.emerald,
+    backgroundColor: Design.color.actionPrimary,
     borderRadius: 12,
-    paddingVertical: 13,
+    paddingVertical: 14,
     gap: 8,
   },
   modalActionPrimaryText: {
-    color: '#FFFFFF',
+    color: Design.color.actionPrimaryText,
     fontSize: 14,
     fontWeight: '700',
   },
@@ -1826,13 +1651,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: COLORS.surfaceElevated,
     borderRadius: 12,
-    paddingVertical: 13,
+    paddingVertical: 14,
     borderWidth: 1,
     borderColor: COLORS.border,
     gap: 8,
   },
   modalActionSecondaryText: {
-    color: COLORS.mint,
+    color: COLORS.textPrimary,
     fontSize: 14,
     fontWeight: '600',
   },

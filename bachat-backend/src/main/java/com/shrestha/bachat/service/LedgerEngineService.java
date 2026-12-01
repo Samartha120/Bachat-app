@@ -28,8 +28,13 @@ public class LedgerEngineService {
 
     @Transactional(readOnly = true)
     public LedgerSummaryResponse getSummary(String timeBucket) {
+        return getSummary(timeBucket, null);
+    }
+
+    @Transactional(readOnly = true)
+    public LedgerSummaryResponse getSummary(String timeBucket, LocalDate clientDate) {
         String bucket = (timeBucket != null) ? timeBucket.trim().toUpperCase() : "THIS_MONTH";
-        LocalDate today = LocalDate.now();
+        LocalDate today = (clientDate != null) ? clientDate : LocalDate.now();
         LocalDate startDate;
         LocalDate endDate;
 
@@ -65,6 +70,12 @@ public class LedgerEngineService {
 
         BigDecimal netMargin = totalIncome.subtract(totalExpenses);
 
+        BigDecimal priorIncome = transactionRepository.sumAmountByTypeBeforeDate(TransactionType.INCOME, startDate);
+        BigDecimal priorExpenses = transactionRepository.sumAmountByTypeBeforeDate(TransactionType.EXPENSE, startDate);
+        if (priorIncome == null) priorIncome = BigDecimal.ZERO;
+        if (priorExpenses == null) priorExpenses = BigDecimal.ZERO;
+        BigDecimal openingSurplus = priorIncome.subtract(priorExpenses).setScale(2, RoundingMode.HALF_UP);
+
         // Aging receivables: all pending/overdue income transactions
         BigDecimal agingReceivables = transactionRepository.sumAmountByTypeAndStatuses(
                 TransactionType.INCOME, List.of(TransactionStatus.PENDING, TransactionStatus.OVERDUE)
@@ -87,7 +98,9 @@ public class LedgerEngineService {
         long pendingCount = transactionsInBucket.stream().filter(t -> t.getStatus() == TransactionStatus.PENDING).count();
 
         // High-fidelity chart data points tailored for react-native-gifted-charts
-        List<TimeBucketChartPoint> chartPoints = generateChartPoints(bucket, startDate, endDate, transactionsInBucket);
+        List<TimeBucketChartPoint> chartPoints = generateChartPoints(
+                bucket, startDate, endDate, openingSurplus, transactionsInBucket
+        );
 
         return LedgerSummaryResponse.builder()
                 .timeBucket(bucket)
@@ -96,6 +109,7 @@ public class LedgerEngineService {
                 .totalIncome(totalIncome)
                 .totalExpenses(totalExpenses)
                 .netMargin(netMargin)
+                .openingSurplus(openingSurplus)
                 .agingReceivables(agingReceivables)
                 .totalReceivablesOverdue(totalOverdue)
                 .formattedTotalIncome("NPR " + String.format("%,.2f", totalIncome))
@@ -112,21 +126,43 @@ public class LedgerEngineService {
 
     @SuppressWarnings("null")
     private List<TimeBucketChartPoint> generateChartPoints(
-            String bucket, LocalDate startDate, LocalDate endDate, List<Transaction> transactions) {
+            String bucket, LocalDate startDate, LocalDate endDate, BigDecimal openingSurplus, List<Transaction> transactions) {
 
         List<TimeBucketChartPoint> points = new ArrayList<>();
+        BigDecimal runningSurplus = openingSurplus != null ? openingSurplus : BigDecimal.ZERO;
 
         switch (bucket) {
             case "TODAY": {
-                BigDecimal inc = BigDecimal.ZERO;
-                BigDecimal exp = BigDecimal.ZERO;
+                BigDecimal morningInc = BigDecimal.ZERO, morningExp = BigDecimal.ZERO;
+                BigDecimal middayInc = BigDecimal.ZERO, middayExp = BigDecimal.ZERO;
+                BigDecimal afternoonInc = BigDecimal.ZERO, afternoonExp = BigDecimal.ZERO;
+                BigDecimal eveningInc = BigDecimal.ZERO, eveningExp = BigDecimal.ZERO;
+
                 for (Transaction t : transactions) {
-                    if (t.getType() == TransactionType.INCOME) inc = inc.add(t.getAmount());
-                    else exp = exp.add(t.getAmount());
+                    int hour = (t.getCreatedAt() != null) ? t.getCreatedAt().getHour() : 12;
+                    boolean isIncome = t.getType() == TransactionType.INCOME;
+                    BigDecimal amt = t.getAmount();
+                    if (hour < 12) {
+                        if (isIncome) morningInc = morningInc.add(amt); else morningExp = morningExp.add(amt);
+                    } else if (hour < 15) {
+                        if (isIncome) middayInc = middayInc.add(amt); else middayExp = middayExp.add(amt);
+                    } else if (hour < 18) {
+                        if (isIncome) afternoonInc = afternoonInc.add(amt); else afternoonExp = afternoonExp.add(amt);
+                    } else {
+                        if (isIncome) eveningInc = eveningInc.add(amt); else eveningExp = eveningExp.add(amt);
+                    }
                 }
-                points.add(createPoint("Morning", inc.multiply(new BigDecimal("0.4")), exp.multiply(new BigDecimal("0.3"))));
-                points.add(createPoint("Afternoon", inc.multiply(new BigDecimal("0.35")), exp.multiply(new BigDecimal("0.45"))));
-                points.add(createPoint("Evening", inc.multiply(new BigDecimal("0.25")), exp.multiply(new BigDecimal("0.25"))));
+                runningSurplus = runningSurplus.add(morningInc.subtract(morningExp));
+                points.add(createPoint("Morning", morningInc, morningExp, runningSurplus));
+
+                runningSurplus = runningSurplus.add(middayInc.subtract(middayExp));
+                points.add(createPoint("Midday", middayInc, middayExp, runningSurplus));
+
+                runningSurplus = runningSurplus.add(afternoonInc.subtract(afternoonExp));
+                points.add(createPoint("Afternoon", afternoonInc, afternoonExp, runningSurplus));
+
+                runningSurplus = runningSurplus.add(eveningInc.subtract(eveningExp));
+                points.add(createPoint("Evening", eveningInc, eveningExp, runningSurplus));
                 break;
             }
             case "THIS_WEEK": {
@@ -144,7 +180,8 @@ public class LedgerEngineService {
                             .map(Transaction::getAmount)
                             .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-                    points.add(createPoint(dayLabel, dayIncome, dayExpense));
+                    runningSurplus = runningSurplus.add(dayIncome.subtract(dayExpense));
+                    points.add(createPoint(dayLabel, dayIncome, dayExpense, runningSurplus));
                 }
                 break;
             }
@@ -168,7 +205,8 @@ public class LedgerEngineService {
                             .map(Transaction::getAmount)
                             .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-                    points.add(createPoint("W" + w, wIncome, wExpense));
+                    runningSurplus = runningSurplus.add(wIncome.subtract(wExpense));
+                    points.add(createPoint("W" + w, wIncome, wExpense, runningSurplus));
                 }
                 break;
             }
@@ -187,7 +225,8 @@ public class LedgerEngineService {
                             .map(Transaction::getAmount)
                             .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-                    points.add(createPoint(mLabel, mIncome, mExpense));
+                    runningSurplus = runningSurplus.add(mIncome.subtract(mExpense));
+                    points.add(createPoint(mLabel, mIncome, mExpense, runningSurplus));
                 }
                 break;
             }
@@ -196,14 +235,16 @@ public class LedgerEngineService {
         return points;
     }
 
-    private TimeBucketChartPoint createPoint(String label, BigDecimal income, BigDecimal expense) {
+    private TimeBucketChartPoint createPoint(String label, BigDecimal income, BigDecimal expense, BigDecimal surplus) {
         BigDecimal inc = income.setScale(2, RoundingMode.HALF_UP);
         BigDecimal exp = expense.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal sur = surplus.setScale(2, RoundingMode.HALF_UP);
         return TimeBucketChartPoint.builder()
                 .label(label)
                 .income(inc)
                 .expense(exp)
                 .net(inc.subtract(exp))
+                .surplus(sur)
                 .chartIncomeValue(inc.doubleValue())
                 .chartExpenseValue(exp.doubleValue())
                 .build();

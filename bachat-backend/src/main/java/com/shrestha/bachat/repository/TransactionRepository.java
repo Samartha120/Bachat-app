@@ -39,6 +39,12 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
             @Param("endDate") LocalDate endDate);
 
     @Query("SELECT COALESCE(SUM(t.amount), 0) FROM Transaction t " +
+           "WHERE t.type = :type AND t.transactionDate < :beforeDate")
+    BigDecimal sumAmountByTypeBeforeDate(
+            @Param("type") TransactionType type,
+            @Param("beforeDate") LocalDate beforeDate);
+
+    @Query("SELECT COALESCE(SUM(t.amount), 0) FROM Transaction t " +
            "WHERE t.type = :type AND t.status IN :statuses")
     BigDecimal sumAmountByTypeAndStatuses(
             @Param("type") TransactionType type,

@@ -13,27 +13,26 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
-import { LinearGradient } from 'expo-linear-gradient';
 
 import { HeaderBranding } from '@/components/HeaderBranding';
 import { useLedger } from '@/context/LedgerContext';
+import { usePreferences } from '@/context/PreferencesContext';
 import { CONFIG } from '@/constants/Config';
-import { Palette } from '@/constants/Colors';
-import { Design } from '@/constants/Design';
-
-const PAYMENT_MODES = [
-  { id: 'CASH', label: 'Cash (नगद)', icon: 'cash-outline' },
-  { id: 'BANK', label: 'Nabil Bank', icon: 'business-outline' },
-  { id: 'ESEWA', label: 'eSewa', icon: 'phone-portrait-outline' },
-  { id: 'KHALTI', label: 'Khalti', icon: 'wallet-outline' },
-  { id: 'CHEQUE', label: 'Cheque', icon: 'document-text-outline' },
-];
+import { getLocalDateYmd, getOffsetLocalDateYmd } from '@/utils/dateTime';
 
 export default function FastDataEntryScreen() {
   const params = useLocalSearchParams<{ preselectedType?: string }>();
   const { addTransaction, customers } = useLedger();
+  const { colors, t } = usePreferences();
 
-  // Form State
+  const PAYMENT_MODES = [
+    { id: 'CASH', label: t('modeCash'), icon: 'cash-outline' },
+    { id: 'BANK', label: t('modeBank'), icon: 'business-outline' },
+    { id: 'ESEWA', label: t('modeEsewa'), icon: 'phone-portrait-outline' },
+    { id: 'KHALTI', label: t('modeKhalti'), icon: 'wallet-outline' },
+    { id: 'CHEQUE', label: t('modeCheque'), icon: 'document-text-outline' },
+  ];
+
   const [type, setType] = useState<'INCOME' | 'EXPENSE'>('INCOME');
   const [amountStr, setAmountStr] = useState('');
   const [category, setCategory] = useState(CONFIG.DEFAULT_CATEGORIES.INCOME[0]);
@@ -61,13 +60,9 @@ export default function FastDataEntryScreen() {
       ? CONFIG.DEFAULT_CATEGORIES.INCOME
       : CONFIG.DEFAULT_CATEGORIES.EXPENSE;
 
-  const today = new Date().toISOString().split('T')[0];
+  const today = getLocalDateYmd();
 
-  const computeDueDate = () => {
-    const d = new Date();
-    d.setDate(d.getDate() + dueDateDays);
-    return d.toISOString().split('T')[0];
-  };
+  const computeDueDate = () => getOffsetLocalDateYmd(dueDateDays);
 
   const handleTypeChange = (newType: 'INCOME' | 'EXPENSE') => {
     setType(newType);
@@ -84,20 +79,26 @@ export default function FastDataEntryScreen() {
     setAmountStr(next.toString());
   };
 
+  const resetForm = () => {
+    setAmountStr('');
+    setCustomCategory('');
+    setNotes('');
+    setPaymentRef('');
+    setSelectedCustomerId(undefined);
+    setStatus('PAID');
+  };
+
   const handleSubmit = async () => {
     const rawAmount = parseFloat(amountStr.replace(/[^0-9.]/g, ''));
     if (isNaN(rawAmount) || rawAmount <= 0) {
-      Alert.alert('Validation Error', 'Please enter a valid transaction amount.');
+      Alert.alert(t('validationError'), t('invalidAmountMsg'));
       return;
     }
 
     const finalCategory = customCategory.trim() || category;
 
     if (status === 'PENDING' && !selectedCustomerId) {
-      Alert.alert(
-        'Party Required',
-        'For pending receivables / payables, a party must be selected from the Khata directory.'
-      );
+      Alert.alert(t('clientRequiredTitle'), t('clientRequiredMsg'));
       return;
     }
 
@@ -108,7 +109,7 @@ export default function FastDataEntryScreen() {
 
       const refNote = [
         paymentRef ? `Ref: ${paymentRef}` : '',
-        `Mode: ${paymentMode}`,
+        `Method: ${paymentMode}`,
         notes ? notes.trim() : '',
       ]
         .filter(Boolean)
@@ -130,38 +131,34 @@ export default function FastDataEntryScreen() {
       });
 
       if (success) {
+        resetForm();
         Alert.alert(
-          'Bachat Recorded',
-          `Successfully saved ${type === 'INCOME' ? 'रकम आयो' : 'रकम गयो'} of ${CONFIG.CURRENCY_SYMBOL} ${rawAmount.toLocaleString('en-IN')}.`,
+          t('txRecordedTitle'),
+          `${CONFIG.CURRENCY_SYMBOL} ${rawAmount.toLocaleString('en-US')}`,
           [
             {
-              text: 'View Daybook',
-              onPress: () => router.push('/(tabs)'),
+              text: t('viewLedger'),
+              onPress: () => router.navigate('/(tabs)'),
             },
             {
-              text: 'Record Another',
-              onPress: () => {
-                setAmountStr('');
-                setNotes('');
-                setPaymentRef('');
-                setSelectedCustomerId(undefined);
-              },
+              text: t('addAnother'),
+              style: 'cancel',
             },
           ]
         );
       }
     } catch (e: any) {
-      Alert.alert('Submission Error', e.message || 'Failed to save transaction.');
+      Alert.alert(t('validationError'), e.message || 'Failed to save transaction.');
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top']}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.canvas }]} edges={['top']}>
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
         <ScrollView
           style={styles.container}
@@ -169,99 +166,105 @@ export default function FastDataEntryScreen() {
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-          {/* Header */}
-          <HeaderBranding subtitle="नयाँ बचत प्रविष्टि (Record Transaction)" />
+          <HeaderBranding subtitle={t('recordTransaction')} />
 
-          {/* Inflow vs Outflow Big Tactile Selector */}
-          <View style={styles.typeSelectorContainer}>
+          {/* Income vs Expense Selector */}
+          <View style={[styles.typeSelectorContainer, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <TouchableOpacity
               style={[
                 styles.typeBtn,
-                type === 'INCOME' && styles.typeBtnIncomeActive,
+                type === 'INCOME' && {
+                  backgroundColor: colors.elevated,
+                  borderWidth: 1,
+                  borderColor: 'rgba(34, 197, 94, 0.3)',
+                },
               ]}
               onPress={() => handleTypeChange('INCOME')}
               activeOpacity={0.8}
             >
               <Ionicons
-                name="arrow-down-circle"
+                name="arrow-down-circle-outline"
                 size={18}
-                color={type === 'INCOME' ? '#FFFFFF' : '#64748B'}
+                color={type === 'INCOME' ? colors.success : colors.textMuted}
                 style={{ marginRight: 6 }}
               />
               <Text
                 style={[
                   styles.typeBtnText,
-                  type === 'INCOME' && styles.typeBtnTextActive,
+                  { color: type === 'INCOME' ? colors.success : colors.textMuted },
                 ]}
               >
-                + रकम आयो (Inflow)
+                {t('income')}
               </Text>
             </TouchableOpacity>
 
             <TouchableOpacity
               style={[
                 styles.typeBtn,
-                type === 'EXPENSE' && styles.typeBtnExpenseActive,
+                type === 'EXPENSE' && {
+                  backgroundColor: colors.elevated,
+                  borderWidth: 1,
+                  borderColor: 'rgba(239, 68, 68, 0.3)',
+                },
               ]}
               onPress={() => handleTypeChange('EXPENSE')}
               activeOpacity={0.8}
             >
               <Ionicons
-                name="arrow-up-circle"
+                name="arrow-up-circle-outline"
                 size={18}
-                color={type === 'EXPENSE' ? '#FFFFFF' : '#64748B'}
+                color={type === 'EXPENSE' ? colors.error : colors.textMuted}
                 style={{ marginRight: 6 }}
               />
               <Text
                 style={[
                   styles.typeBtnText,
-                  type === 'EXPENSE' && styles.typeBtnTextActive,
+                  { color: type === 'EXPENSE' ? colors.error : colors.textMuted },
                 ]}
               >
-                - रकम गयो (Outflow)
+                {t('expense')}
               </Text>
             </TouchableOpacity>
           </View>
 
-          {/* Amount Card with Calculator-Style Increments */}
-          <View style={styles.amountInputCard}>
-            <Text style={styles.fieldLabel}>TRANSACTION AMOUNT (रकम)</Text>
+          {/* Amount Card */}
+          <View style={[styles.amountInputCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>{t('amount')}</Text>
             <View style={styles.amountInputRow}>
-              <Text style={styles.currencyPrefix}>{CONFIG.CURRENCY_SYMBOL}</Text>
+              <Text style={[styles.currencyPrefix, { color: colors.textMuted }]}>{CONFIG.CURRENCY_SYMBOL}</Text>
               <TextInput
-                style={styles.amountInput}
-                placeholder="0"
-                placeholderTextColor="#334155"
+                style={[styles.amountInput, { color: colors.text }]}
+                placeholder="0.00"
+                placeholderTextColor={colors.textMuted}
                 keyboardType="numeric"
                 value={amountStr}
                 onChangeText={setAmountStr}
               />
             </View>
 
-            {/* Quick Amount Chips */}
-            <View style={styles.quickAmountRow}>
+            <View style={[styles.quickAmountRow, { borderTopColor: colors.border }]}>
               {[1000, 5000, 10000, 50000, 100000].map(val => (
                 <TouchableOpacity
                   key={val}
-                  style={styles.quickAmountChip}
+                  style={[styles.quickAmountChip, { backgroundColor: colors.canvas, borderColor: colors.border }]}
                   onPress={() => handleAddQuickAmount(val)}
-                  activeOpacity={0.7}
+                  activeOpacity={0.75}
                 >
-                  <Text style={styles.quickAmountText}>
-                    +{val >= 100000 ? '1L' : val >= 1000 ? `${val / 1000}k` : val}
+                  <Text style={[styles.quickAmountText, { color: colors.textSecondary }]}>
+                    +{val >= 1000 ? `${val / 1000}K` : val}
                   </Text>
                 </TouchableOpacity>
               ))}
             </View>
           </View>
 
-          {/* Party (Khata) Selection */}
+          {/* Client / Party Selection */}
           <View style={styles.formSection}>
             <View style={styles.partyHeaderRow}>
-              <Text style={styles.fieldLabel}>ASSIGN PARTY / CLIENT (पार्टी)</Text>
+              <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>{t('clientParty')}</Text>
               {selectedCustomerId && (
                 <TouchableOpacity onPress={() => setSelectedCustomerId(undefined)}>
-                  <Text style={styles.clearPartyText}>Clear</Text>
+                  <Text style={[styles.clearPartyText, { color: colors.error }]}>{t('clear')}</Text>
                 </TouchableOpacity>
               )}
             </View>
@@ -269,17 +272,18 @@ export default function FastDataEntryScreen() {
               <TouchableOpacity
                 style={[
                   styles.customerChip,
-                  !selectedCustomerId && styles.customerChipSelected,
+                  { backgroundColor: colors.surface, borderColor: colors.border },
+                  !selectedCustomerId && { backgroundColor: colors.elevated, borderColor: colors.borderStrong },
                 ]}
                 onPress={() => setSelectedCustomerId(undefined)}
               >
                 <Text
                   style={[
                     styles.customerChipText,
-                    !selectedCustomerId && styles.customerChipTextSelected,
+                    { color: !selectedCustomerId ? colors.text : colors.textMuted },
                   ]}
                 >
-                  General Office
+                  {t('generalOffice')}
                 </Text>
               </TouchableOpacity>
 
@@ -292,21 +296,22 @@ export default function FastDataEntryScreen() {
                       key={c.id}
                       style={[
                         styles.customerChip,
-                        isSelected && styles.customerChipSelected,
+                        { backgroundColor: colors.surface, borderColor: colors.border },
+                        isSelected && { backgroundColor: colors.elevated, borderColor: colors.borderStrong },
                       ]}
                       onPress={() => setSelectedCustomerId(c.id)}
-                      activeOpacity={0.7}
+                      activeOpacity={0.75}
                     >
                       <Ionicons
-                        name="person"
-                        size={12}
-                        color={isSelected ? '#F8FAFC' : '#64748B'}
-                        style={{ marginRight: 5 }}
+                        name="business-outline"
+                        size={14}
+                        color={isSelected ? colors.text : colors.textMuted}
+                        style={{ marginRight: 6 }}
                       />
                       <Text
                         style={[
                           styles.customerChipText,
-                          isSelected && styles.customerChipTextSelected,
+                          { color: isSelected ? colors.text : colors.textMuted },
                         ]}
                         numberOfLines={1}
                       >
@@ -318,9 +323,9 @@ export default function FastDataEntryScreen() {
             </ScrollView>
           </View>
 
-          {/* Payment Mode (Cash / Bank / eSewa / Khalti) */}
+          {/* Payment Method */}
           <View style={styles.formSection}>
-            <Text style={styles.fieldLabel}>PAYMENT MODE (भुक्तानी माध्यम)</Text>
+            <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>{t('paymentMethod')}</Text>
             <View style={styles.paymentModesRow}>
               {PAYMENT_MODES.map(mode => {
                 const isSelected = paymentMode === mode.id;
@@ -329,20 +334,21 @@ export default function FastDataEntryScreen() {
                     key={mode.id}
                     style={[
                       styles.modeChip,
-                      isSelected && styles.modeChipSelected,
+                      { backgroundColor: colors.surface, borderColor: colors.border },
+                      isSelected && { borderColor: colors.borderStrong, backgroundColor: colors.elevated },
                     ]}
                     onPress={() => setPaymentMode(mode.id)}
-                    activeOpacity={0.7}
+                    activeOpacity={0.75}
                   >
                     <Ionicons
                       name={mode.icon as any}
-                      size={14}
-                      color={isSelected ? '#10B981' : '#64748B'}
+                      size={15}
+                      color={isSelected ? colors.text : colors.textMuted}
                     />
                     <Text
                       style={[
                         styles.modeChipText,
-                        isSelected && styles.modeChipTextSelected,
+                        { color: isSelected ? colors.text : colors.textMuted },
                       ]}
                     >
                       {mode.label}
@@ -353,65 +359,66 @@ export default function FastDataEntryScreen() {
             </View>
           </View>
 
-          {/* Settlement Status (Paid vs Due / Credit) */}
+          {/* Payment Status */}
           <View style={styles.formSection}>
-            <Text style={styles.fieldLabel}>TRANSACTION STATUS (स्थिति)</Text>
+            <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>{t('paymentStatus')}</Text>
             <View style={styles.statusToggleRow}>
               <TouchableOpacity
                 style={[
                   styles.statusToggleBtn,
-                  status === 'PAID' && styles.statusPaidActive,
+                  { backgroundColor: colors.surface, borderColor: colors.border },
+                  status === 'PAID' && { borderColor: 'rgba(34, 197, 94, 0.35)', backgroundColor: colors.elevated },
                 ]}
                 onPress={() => setStatus('PAID')}
                 activeOpacity={0.8}
               >
                 <Ionicons
-                  name="checkmark-circle"
-                  size={16}
-                  color={status === 'PAID' ? Palette.emerald : '#64748B'}
-                  style={{ marginRight: 6 }}
+                  name="checkmark-circle-outline"
+                  size={18}
+                  color={status === 'PAID' ? colors.success : colors.textMuted}
+                  style={{ marginRight: 8 }}
                 />
                 <Text
                   style={[
                     styles.statusToggleText,
-                    status === 'PAID' && styles.statusPaidTextActive,
+                    { color: status === 'PAID' ? colors.success : colors.textSecondary },
                   ]}
                 >
-                  चुक्ता भयो (Paid Immediately)
+                  {t('paidImmediately')}
                 </Text>
               </TouchableOpacity>
 
               <TouchableOpacity
                 style={[
                   styles.statusToggleBtn,
-                  status === 'PENDING' && styles.statusPendingActive,
+                  { backgroundColor: colors.surface, borderColor: colors.border },
+                  status === 'PENDING' && { borderColor: 'rgba(245, 158, 11, 0.35)', backgroundColor: colors.elevated },
                 ]}
                 onPress={() => setStatus('PENDING')}
                 activeOpacity={0.8}
               >
                 <Ionicons
-                  name="time"
-                  size={16}
-                  color={status === 'PENDING' ? Palette.amber : '#64748B'}
-                  style={{ marginRight: 6 }}
+                  name="time-outline"
+                  size={18}
+                  color={status === 'PENDING' ? colors.warning : colors.textMuted}
+                  style={{ marginRight: 8 }}
                 />
                 <Text
                   style={[
                     styles.statusToggleText,
-                    status === 'PENDING' && styles.statusPendingTextActive,
+                    { color: status === 'PENDING' ? colors.warning : colors.textSecondary },
                   ]}
                 >
-                  उधारो / बाँकी (Credit / Due)
+                  {t('creditPending')}
                 </Text>
               </TouchableOpacity>
             </View>
           </View>
 
-          {/* If Pending / Credit, Due Date Options */}
           {status === 'PENDING' && (
-            <View style={styles.conditionalCard}>
-              <Text style={styles.conditionalFieldLabel}>
-                DUE DATE (भाखा मिति): {computeDueDate()}
+            <View style={[styles.conditionalCard, { backgroundColor: colors.surface }]}>
+              <Text style={[styles.conditionalFieldLabel, { color: colors.warning }]}>
+                {t('dueDate')}: {computeDueDate()}
               </Text>
               <View style={styles.dueDaysRow}>
                 {[3, 7, 15, 30].map(days => (
@@ -419,18 +426,19 @@ export default function FastDataEntryScreen() {
                     key={days}
                     style={[
                       styles.dueDayChip,
-                      dueDateDays === days && styles.dueDayChipActive,
+                      { backgroundColor: colors.canvas, borderColor: colors.border },
+                      dueDateDays === days && { backgroundColor: colors.elevated, borderColor: colors.warning },
                     ]}
                     onPress={() => setDueDateDays(days)}
-                    activeOpacity={0.7}
+                    activeOpacity={0.75}
                   >
                     <Text
                       style={[
                         styles.dueDayText,
-                        dueDateDays === days && styles.dueDayTextActive,
+                        { color: dueDateDays === days ? colors.warning : colors.textSecondary },
                       ]}
                     >
-                      +{days} Days
+                      +{days} {t('daysUnit')}
                     </Text>
                   </TouchableOpacity>
                 ))}
@@ -440,24 +448,28 @@ export default function FastDataEntryScreen() {
 
           {/* Category Presets */}
           <View style={styles.formSection}>
-            <Text style={styles.fieldLabel}>CATEGORY PRESET (शिर्षक)</Text>
+            <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>{t('category')}</Text>
             <View style={styles.chipGrid}>
               {categoryList.map(cat => {
-                const isSelected = category === cat;
+                const isSelected = category === cat && !customCategory.trim();
                 return (
                   <TouchableOpacity
                     key={cat}
                     style={[
                       styles.categoryChip,
-                      isSelected && (type === 'INCOME' ? styles.chipActiveIncome : styles.chipActiveExpense),
+                      { backgroundColor: colors.surface, borderColor: colors.border },
+                      isSelected && { backgroundColor: colors.elevated, borderColor: colors.borderStrong },
                     ]}
-                    onPress={() => setCategory(cat)}
-                    activeOpacity={0.7}
+                    onPress={() => {
+                      setCategory(cat);
+                      setCustomCategory('');
+                    }}
+                    activeOpacity={0.75}
                   >
                     <Text
                       style={[
                         styles.categoryChipText,
-                        isSelected && styles.categoryChipTextActive,
+                        { color: isSelected ? colors.text : colors.textMuted },
                       ]}
                     >
                       {cat}
@@ -468,24 +480,25 @@ export default function FastDataEntryScreen() {
             </View>
           </View>
 
-          {/* Notes & Voucher Reference */}
+          {/* Invoice Reference */}
           <View style={styles.formSection}>
-            <Text style={styles.fieldLabel}>BILL / VOUCHER NUMBER (बिल / भौचर नं.)</Text>
+            <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>{t('invoiceRef')}</Text>
             <TextInput
-              style={styles.textInput}
-              placeholder="e.g. INV-2026-104 or CASH-REC-01"
-              placeholderTextColor="#64748B"
+              style={[styles.textInput, { backgroundColor: colors.surface, borderColor: colors.border, color: colors.text }]}
+              placeholder={t('invoiceRefPlaceholder')}
+              placeholderTextColor={colors.textMuted}
               value={paymentRef}
               onChangeText={setPaymentRef}
             />
           </View>
 
+          {/* Notes */}
           <View style={styles.formSection}>
-            <Text style={styles.fieldLabel}>MEMO / REMARKS (कैफियत)</Text>
+            <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>{t('notes')}</Text>
             <TextInput
-              style={styles.notesInput}
-              placeholder="e.g. Final installment, hardware procurement fee..."
-              placeholderTextColor="#64748B"
+              style={[styles.notesInput, { backgroundColor: colors.surface, borderColor: colors.border, color: colors.text }]}
+              placeholder={t('notesPlaceholder')}
+              placeholderTextColor={colors.textMuted}
               value={notes}
               onChangeText={setNotes}
               multiline
@@ -495,29 +508,24 @@ export default function FastDataEntryScreen() {
 
           {/* Submit Button */}
           <TouchableOpacity
-            style={styles.submitBtn}
+            style={[styles.submitBtn, { backgroundColor: colors.actionPrimary }, isSubmitting && { opacity: 0.7 }]}
             onPress={handleSubmit}
             disabled={isSubmitting}
-            activeOpacity={0.8}
+            activeOpacity={0.85}
           >
-            <LinearGradient
-              colors={
-                type === 'INCOME'
-                  ? ['#10B981', '#059669']
-                  : ['#EF4444', '#DC2626']
-              }
-              style={styles.submitGradient}
-            >
-              <Ionicons
-                name="checkmark-circle-outline"
-                size={20}
-                color="#FFFFFF"
-                style={{ marginRight: 8 }}
-              />
-              <Text style={styles.submitBtnText}>
-                {isSubmitting ? 'Saving to Bachat...' : 'Save Bachat Entry (सुरक्षित गर्नुहोस्)'}
-              </Text>
-            </LinearGradient>
+            <Ionicons
+              name="checkmark-circle-outline"
+              size={20}
+              color={colors.actionPrimaryText}
+              style={{ marginRight: 8 }}
+            />
+            <Text style={[styles.submitBtnText, { color: colors.actionPrimaryText }]}>
+              {isSubmitting
+                ? t('savingTransaction')
+                : type === 'INCOME'
+                ? t('saveIncome')
+                : t('saveExpense')}
+            </Text>
           </TouchableOpacity>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -526,63 +534,40 @@ export default function FastDataEntryScreen() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: Design.color.canvas,
-  },
-  container: {
-    flex: 1,
-  },
-  scrollContent: {
-    paddingBottom: 40,
-  },
+  safeArea: { flex: 1 },
+  container: { flex: 1 },
+  scrollContent: { paddingBottom: 44 },
   typeSelectorContainer: {
     flexDirection: 'row',
-    marginHorizontal: 16,
+    marginHorizontal: 20,
     marginVertical: 10,
-    backgroundColor: Design.color.surface,
-    borderRadius: Design.radius.md,
+    borderRadius: 12,
     padding: 4,
     borderWidth: 1,
-    borderColor: Design.color.border,
   },
   typeBtn: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 11,
-    borderRadius: 10,
-  },
-  typeBtnIncomeActive: {
-    backgroundColor: '#10B981',
-  },
-  typeBtnExpenseActive: {
-    backgroundColor: '#EF4444',
+    paddingVertical: 12,
+    borderRadius: 9,
   },
   typeBtnText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#64748B',
-  },
-  typeBtnTextActive: {
-    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '600',
   },
   amountInputCard: {
-    backgroundColor: Design.color.surface,
-    borderRadius: Design.radius.lg,
-    padding: 16,
-    marginHorizontal: 16,
-    marginVertical: 6,
+    borderRadius: 16,
+    padding: 18,
+    marginHorizontal: 20,
+    marginVertical: 8,
     borderWidth: 1,
-    borderColor: Design.color.border,
   },
   fieldLabel: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: Design.color.textMuted,
-    letterSpacing: 0.5,
-    marginBottom: 6,
+    fontSize: 13,
+    fontWeight: '600',
+    marginBottom: 8,
   },
   amountInputRow: {
     flexDirection: 'row',
@@ -590,42 +575,37 @@ const styles = StyleSheet.create({
   },
   currencyPrefix: {
     fontSize: 26,
-    fontWeight: '800',
-    color: '#94A3B8',
-    marginRight: 6,
+    fontWeight: '700',
+    marginRight: 8,
   },
   amountInput: {
     flex: 1,
     fontSize: 32,
-    fontWeight: '900',
-    color: Design.color.text,
+    fontWeight: '800',
     padding: 0,
+    fontVariant: ['tabular-nums'],
   },
   quickAmountRow: {
     flexDirection: 'row',
     gap: 8,
-    marginTop: 12,
-    paddingTop: 10,
+    marginTop: 14,
+    paddingTop: 14,
     borderTopWidth: 1,
-    borderTopColor: '#1E293B',
   },
   quickAmountChip: {
     flex: 1,
-    backgroundColor: '#0F172A',
-    paddingVertical: 6,
+    paddingVertical: 8,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#1E293B',
     alignItems: 'center',
   },
   quickAmountText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#94A3B8',
+    fontSize: 12,
+    fontWeight: '600',
   },
   formSection: {
-    marginHorizontal: 16,
-    marginVertical: Design.space.md,
+    marginHorizontal: 20,
+    marginVertical: 10,
   },
   partyHeaderRow: {
     flexDirection: 'row',
@@ -633,116 +613,70 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   clearPartyText: {
-    fontSize: 11,
-    color: '#EF4444',
+    fontSize: 13,
     fontWeight: '600',
   },
   customerScroll: {
     flexDirection: 'row',
-    marginVertical: 4,
   },
   customerChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0D1322',
     borderWidth: 1,
-    borderColor: '#1E293B',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 8,
-    marginRight: 8,
-    maxWidth: 200,
-  },
-  customerChipSelected: {
-    backgroundColor: 'rgba(16, 185, 129, 0.15)',
-    borderColor: '#10B981',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 10,
+    marginRight: 10,
+    maxWidth: 220,
   },
   customerChipText: {
-    fontSize: 12,
-    color: '#94A3B8',
+    fontSize: 13,
     fontWeight: '600',
-  },
-  customerChipTextSelected: {
-    color: '#10B981',
-    fontWeight: '700',
   },
   paymentModesRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 8,
+    gap: 10,
   },
   modeChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0D1322',
     borderWidth: 1,
-    borderColor: '#1E293B',
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 8,
-    gap: 6,
-  },
-  modeChipSelected: {
-    borderColor: '#10B981',
-    backgroundColor: 'rgba(16, 185, 129, 0.12)',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 10,
+    gap: 7,
   },
   modeChipText: {
-    fontSize: 11,
+    fontSize: 13,
     fontWeight: '600',
-    color: '#94A3B8',
-  },
-  modeChipTextSelected: {
-    color: '#10B981',
-    fontWeight: '700',
   },
   statusToggleRow: {
-    gap: 8,
+    gap: 10,
   },
   statusToggleBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0D1322',
     borderWidth: 1,
-    borderColor: '#1E293B',
-    borderRadius: 10,
-    padding: 11,
-  },
-  statusPaidActive: {
-    borderColor: Palette.emerald,
-    backgroundColor: 'rgba(16, 185, 129, 0.12)',
-  },
-  statusPendingActive: {
-    borderColor: Palette.amber,
-    backgroundColor: 'rgba(245, 158, 11, 0.12)',
+    borderRadius: 12,
+    padding: 14,
   },
   statusToggleText: {
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: '600',
-    color: '#94A3B8',
-  },
-  statusPaidTextActive: {
-    color: Palette.emerald,
-    fontWeight: '700',
-  },
-  statusPendingTextActive: {
-    color: Palette.amber,
-    fontWeight: '700',
   },
   conditionalCard: {
-    backgroundColor: '#0D1322',
     borderRadius: 12,
-    padding: 12,
-    marginHorizontal: 16,
-    marginVertical: 4,
+    padding: 16,
+    marginHorizontal: 20,
+    marginVertical: 6,
     borderWidth: 1,
-    borderColor: 'rgba(245, 158, 11, 0.25)',
+    borderColor: 'rgba(245, 158, 11, 0.3)',
   },
   conditionalFieldLabel: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: '#FCD34D',
-    letterSpacing: 0.5,
-    marginBottom: 6,
+    fontSize: 13,
+    fontWeight: '600',
+    marginBottom: 10,
   },
   dueDaysRow: {
     flexDirection: 'row',
@@ -750,96 +684,57 @@ const styles = StyleSheet.create({
   },
   dueDayChip: {
     flex: 1,
-    backgroundColor: '#0F172A',
-    paddingVertical: 7,
+    paddingVertical: 9,
     alignItems: 'center',
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#1E293B',
-  },
-  dueDayChipActive: {
-    backgroundColor: 'rgba(245, 158, 11, 0.15)',
-    borderColor: Palette.amber,
   },
   dueDayText: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '600',
-    color: '#94A3B8',
-  },
-  dueDayTextActive: {
-    color: Palette.amber,
-    fontWeight: '700',
   },
   chipGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 8,
+    gap: 10,
   },
   categoryChip: {
-    backgroundColor: '#0D1322',
     borderWidth: 1,
-    borderColor: '#1E293B',
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 8,
-  },
-  chipActiveIncome: {
-    backgroundColor: 'rgba(16, 185, 129, 0.12)',
-    borderColor: Palette.emerald,
-  },
-  chipActiveExpense: {
-    backgroundColor: 'rgba(239, 68, 68, 0.12)',
-    borderColor: Palette.rose,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 10,
   },
   categoryChipText: {
-    fontSize: 11,
+    fontSize: 13,
     fontWeight: '600',
-    color: '#94A3B8',
-  },
-  categoryChipTextActive: {
-    color: '#F8FAFC',
-    fontWeight: '700',
   },
   textInput: {
-    backgroundColor: Design.color.surface,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
     borderWidth: 1,
-    borderColor: Design.color.border,
-    color: Design.color.text,
-    fontSize: 13,
+    fontSize: 15,
   },
   notesInput: {
-    backgroundColor: Design.color.surface,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
     borderWidth: 1,
-    borderColor: Design.color.border,
-    color: Design.color.text,
-    fontSize: 13,
-    minHeight: 46,
+    fontSize: 15,
+    minHeight: 68,
+    textAlignVertical: 'top',
   },
   submitBtn: {
-    borderRadius: Design.radius.md,
-    overflow: 'hidden',
-    marginHorizontal: 16,
-    marginTop: 14,
-    shadowColor: '#000',
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 3,
-  },
-  submitGradient: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 14,
+    borderRadius: 12,
+    marginHorizontal: 20,
+    marginTop: 18,
+    paddingVertical: 16,
   },
   submitBtnText: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '700',
   },
 });

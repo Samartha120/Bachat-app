@@ -16,19 +16,18 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
-import { LinearGradient } from 'expo-linear-gradient';
 
 import { HeaderBranding } from '@/components/HeaderBranding';
 import { useAuth } from '@/context/AuthContext';
 import { useLedger } from '@/context/LedgerContext';
+import { usePreferences } from '@/context/PreferencesContext';
 import { CONFIG } from '@/constants/Config';
-import { Palette } from '@/constants/Colors';
-import { Design } from '@/constants/Design';
 
-export default function SecuritySettingsScreen() {
+export default function UserProfileScreen() {
   const {
     user,
     isAdmin,
+    hasPinSetup,
     lockApp,
     logout,
     changePin,
@@ -41,6 +40,7 @@ export default function SecuritySettingsScreen() {
   } = useAuth();
 
   const { auditLogs } = useLedger();
+  const { colors, themeMode, setThemeMode, language, setLanguage, t } = usePreferences();
 
   const [copiedAccount, setCopiedAccount] = useState(false);
   const [pinModalVisible, setPinModalVisible] = useState(false);
@@ -51,15 +51,21 @@ export default function SecuritySettingsScreen() {
   const [isPinSubmitting, setIsPinSubmitting] = useState(false);
   const [isBioToggling, setIsBioToggling] = useState(false);
 
-  // Biometric toggle handler
+  const initials = (user?.fullName || user?.username || 'U')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map(w => w[0]?.toUpperCase())
+    .join('');
+
   const handleToggleBiometrics = async (value: boolean) => {
     setIsBioToggling(true);
     if (value) {
       const success = await enableBiometrics();
       if (!success) {
         Alert.alert(
-          'Biometric Setup',
-          `Could not verify ${biometricType}. Ensure your biometrics are enrolled in device settings.`
+          t('securitySection'),
+          `Could not verify ${biometricType}. Ensure biometrics are enrolled in your device settings.`
         );
       }
     } else {
@@ -70,8 +76,12 @@ export default function SecuritySettingsScreen() {
 
   const handleChangePinSubmit = async () => {
     setPinError(null);
+    if (hasPinSetup && !oldPin.trim()) {
+      setPinError('Please enter your current security PIN.');
+      return;
+    }
     if (!newPin || newPin.length < 4 || newPin.length > 6) {
-      setPinError('Security PIN must be between 4 and 6 numeric digits.');
+      setPinError('New security PIN must be 4 to 6 numeric digits.');
       return;
     }
     if (newPin !== confirmPin) {
@@ -84,7 +94,7 @@ export default function SecuritySettingsScreen() {
     setIsPinSubmitting(false);
 
     if (result.success) {
-      Alert.alert('Security PIN Updated', 'Your new security PIN has been saved to the PostgreSQL backend.');
+      Alert.alert(t('securityPin'), t('savePin'));
       setOldPin('');
       setNewPin('');
       setConfirmPin('');
@@ -107,256 +117,334 @@ export default function SecuritySettingsScreen() {
   };
 
   const handleLogout = () => {
-    Alert.alert(
-      'Lock & Sign Out',
-      'Are you sure you want to lock the vault and sign out of Bachat?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Lock Vault',
-          style: 'destructive',
-          onPress: logout,
-        },
-      ]
-    );
+    Alert.alert(t('signOut'), t('signOutConfirm'), [
+      { text: t('cancel'), style: 'cancel' },
+      {
+        text: t('signOut'),
+        style: 'destructive',
+        onPress: logout,
+      },
+    ]);
   };
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top']}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.canvas }]} edges={['top']}>
       <ScrollView
         style={styles.container}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* Header */}
-        <HeaderBranding subtitle="Vault Security & Handler Access" />
+        <HeaderBranding subtitle={t('userAccount')} />
 
-        {/* VAULT SECURITY LOCK CARD */}
-        <View style={styles.vaultSecurityCard}>
-          <LinearGradient
-            colors={['#10B981', '#047857']}
-            style={styles.vaultIconBox}
-          >
-            <Ionicons name="shield-checkmark" size={24} color="#FFFFFF" />
-          </LinearGradient>
+        {/* ============================================================ */}
+        {/* SECTION 1: USER PROFILE                                      */}
+        {/* ============================================================ */}
+        <View style={[styles.sectionCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <Text style={[styles.sectionEyebrow, { color: colors.textMuted }]}>{t('userProfile')}</Text>
 
-          <View style={styles.vaultTextWrap}>
-            <Text style={styles.vaultTitle}>Office Security Vault</Text>
-            <Text style={styles.vaultSubtitle}>
-              Backend: PostgreSQL (Bacchat) • Active
-            </Text>
-          </View>
-
-          <TouchableOpacity
-            style={styles.instantLockBtn}
-            onPress={lockApp}
-            activeOpacity={0.8}
-          >
-            <Ionicons name="lock-closed" size={14} color="#FFFFFF" />
-            <Text style={styles.instantLockText}>Lock Now</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* ACTIVE HANDLER PROFILE */}
-        <View style={styles.userCard}>
-          <View style={styles.userAvatar}>
-            <Ionicons
-              name={isAdmin ? 'shield-checkmark' : 'person'}
-              size={24}
-              color={isAdmin ? '#10B981' : '#F59E0B'}
-            />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.userName}>{user?.fullName || 'Active Handler'}</Text>
-            <Text style={styles.userEmail}>{user?.username}</Text>
-            <View style={styles.rolePillWrap}>
-              <View
-                style={[
-                  styles.rolePill,
-                  { backgroundColor: isAdmin ? Design.color.primaryWash : Design.color.warningWash },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.rolePillText,
-                    { color: isAdmin ? '#10B981' : '#F59E0B' },
-                  ]}
-                >
-                  {isAdmin ? 'EXECUTIVE HANDLER (ROLE_OFFICE_ADMIN)' : 'STAFF OPERATOR (ROLE_STAFF_USER)'}
+          <View style={styles.userHeaderRow}>
+            <View style={[styles.userAvatar, { backgroundColor: colors.elevated, borderColor: colors.borderStrong }]}>
+              <Text style={[styles.userAvatarText, { color: colors.text }]}>{initials || 'U'}</Text>
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.userName, { color: colors.text }]} numberOfLines={1}>
+                {user?.fullName || t('userAccount')}
+              </Text>
+              <Text style={[styles.userEmail, { color: colors.textSecondary }]} numberOfLines={1}>
+                {user?.username}
+              </Text>
+              <View style={styles.userMetaRow}>
+                <View style={[styles.rolePill, { backgroundColor: colors.elevated, borderColor: colors.border }]}>
+                  <View
+                    style={[
+                      styles.roleDot,
+                      { backgroundColor: isAdmin ? colors.success : colors.warning },
+                    ]}
+                  />
+                  <Text style={[styles.rolePillText, { color: colors.text }]}>
+                    {isAdmin ? t('roleAdministrator') : t('roleStaffMember')}
+                  </Text>
+                </View>
+                <Text style={[styles.companyLabel, { color: colors.textMuted }]}>
+                  {user?.companyName || 'Shrestha Services'}
                 </Text>
               </View>
             </View>
           </View>
+
+          <View style={[styles.userActionRow, { borderTopColor: colors.border }]}>
+            <TouchableOpacity
+              style={[styles.userSecondaryBtn, { backgroundColor: colors.elevated, borderColor: colors.borderStrong }]}
+              onPress={lockApp}
+              activeOpacity={0.75}
+            >
+              <Ionicons name="lock-closed-outline" size={16} color={colors.text} />
+              <Text style={[styles.userSecondaryBtnText, { color: colors.text }]}>{t('lockScreen')}</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.userSignOutBtn, { backgroundColor: colors.dangerWash }]}
+              onPress={handleLogout}
+              activeOpacity={0.75}
+            >
+              <Ionicons name="log-out-outline" size={16} color={colors.error} />
+              <Text style={[styles.userSignOutBtnText, { color: colors.error }]}>{t('signOut')}</Text>
+            </TouchableOpacity>
+          </View>
         </View>
 
-        {/* BIOMETRIC AUTHENTICATION SETTINGS (SECTION 7 & 8) */}
-        <View style={styles.sectionCard}>
-          <View style={styles.cardHeaderWithIcon}>
-            <Ionicons
-              name={biometricType === 'Face ID' ? 'scan-outline' : 'finger-print-outline'}
-              size={20}
-              color={Palette.emerald}
-            />
-            <Text style={styles.sectionHeaderTitle}>NATIVE BIOMETRIC AUTHENTICATION</Text>
-          </View>
-          <Text style={styles.sectionDesc}>
-            Enable {biometricType} for instant touch unlock without entering your security PIN every time.
-          </Text>
+        {/* ============================================================ */}
+        {/* SECTION 2: APPEARANCE & LANGUAGE                             */}
+        {/* ============================================================ */}
+        <View style={[styles.sectionCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <Text style={[styles.sectionEyebrow, { color: colors.textMuted }]}>{t('appearanceAndLanguage')}</Text>
 
-          <View style={styles.settingRow}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.settingLabel}>Enable {biometricType} Login</Text>
-              <Text style={styles.settingSubLabel}>
+          {/* Dark / Light Mode Selector */}
+          <View style={styles.prefBlock}>
+            <View style={styles.prefLabelCol}>
+              <Text style={[styles.settingLabel, { color: colors.text }]}>{t('themeLabel')}</Text>
+              <Text style={[styles.settingSubLabel, { color: colors.textMuted }]}>{t('themeSub')}</Text>
+            </View>
+            <View style={[styles.segmentedPill, { backgroundColor: colors.canvas, borderColor: colors.border }]}>
+              <TouchableOpacity
+                style={[
+                  styles.segmentOption,
+                  themeMode === 'dark' && { backgroundColor: colors.elevated, borderColor: colors.borderStrong, borderWidth: 1 },
+                ]}
+                onPress={() => setThemeMode('dark')}
+                activeOpacity={0.75}
+              >
+                <Ionicons
+                  name="moon-outline"
+                  size={15}
+                  color={themeMode === 'dark' ? colors.text : colors.textMuted}
+                />
+                <Text style={[styles.segmentOptionText, { color: themeMode === 'dark' ? colors.text : colors.textMuted }]}>
+                  {t('darkMode')}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[
+                  styles.segmentOption,
+                  themeMode === 'light' && { backgroundColor: colors.elevated, borderColor: colors.borderStrong, borderWidth: 1 },
+                ]}
+                onPress={() => setThemeMode('light')}
+                activeOpacity={0.75}
+              >
+                <Ionicons
+                  name="sunny-outline"
+                  size={15}
+                  color={themeMode === 'light' ? colors.text : colors.textMuted}
+                />
+                <Text style={[styles.segmentOptionText, { color: themeMode === 'light' ? colors.text : colors.textMuted }]}>
+                  {t('lightMode')}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {/* Language Switcher (English / Nepali) */}
+          <View style={[styles.prefBlock, styles.prefDivider, { borderTopColor: colors.border }]}>
+            <View style={styles.prefLabelCol}>
+              <Text style={[styles.settingLabel, { color: colors.text }]}>{t('languageLabel')}</Text>
+              <Text style={[styles.settingSubLabel, { color: colors.textMuted }]}>{t('languageSub')}</Text>
+            </View>
+            <View style={[styles.segmentedPill, { backgroundColor: colors.canvas, borderColor: colors.border }]}>
+              <TouchableOpacity
+                style={[
+                  styles.segmentOption,
+                  language === 'en' && { backgroundColor: colors.elevated, borderColor: colors.borderStrong, borderWidth: 1 },
+                ]}
+                onPress={() => setLanguage('en')}
+                activeOpacity={0.75}
+              >
+                <Text style={[styles.segmentOptionText, { color: language === 'en' ? colors.text : colors.textMuted }]}>
+                  {t('langEnglish')}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[
+                  styles.segmentOption,
+                  language === 'ne' && { backgroundColor: colors.elevated, borderColor: colors.borderStrong, borderWidth: 1 },
+                ]}
+                onPress={() => setLanguage('ne')}
+                activeOpacity={0.75}
+              >
+                <Text style={[styles.segmentOptionText, { color: language === 'ne' ? colors.text : colors.textMuted }]}>
+                  {t('langNepali')}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+
+        {/* ============================================================ */}
+        {/* SECTION 3: SECURITY (Face ID / Biometrics + PIN)             */}
+        {/* ============================================================ */}
+        <View style={[styles.sectionCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <View style={styles.cardTitleRow}>
+            <Ionicons name="shield-checkmark-outline" size={18} color={colors.text} />
+            <Text style={[styles.cardSectionTitle, { color: colors.text }]}>{t('securitySection')}</Text>
+          </View>
+
+          {/* Biometric Row */}
+          <View style={[styles.securityItem, { borderTopColor: colors.border }]}>
+            <View style={{ flex: 1, marginRight: 12 }}>
+              <Text style={[styles.settingLabel, { color: colors.text }]}>
+                {biometricType} {t('biometricAuth')}
+              </Text>
+              <Text style={[styles.settingSubLabel, { color: colors.textMuted }]}>
                 {!isBiometricSupported
-                  ? 'Hardware not available on this device'
+                  ? t('bioNotSupported')
                   : !isBiometricEnrolled
-                  ? 'No biometric credentials enrolled in device settings'
+                  ? t('bioNotEnrolled')
                   : isBiometricEnabled
-                  ? `Active • ${biometricType} verified on this device`
-                  : 'Disabled • Tap toggle to enroll'}
+                  ? t('bioEnabledDesc')
+                  : t('bioDisabledDesc')}
               </Text>
             </View>
 
             {isBioToggling ? (
-              <ActivityIndicator size="small" color={Palette.emerald} />
+              <ActivityIndicator size="small" color={colors.text} />
             ) : (
               <Switch
                 value={isBiometricEnabled && isBiometricSupported && isBiometricEnrolled}
                 onValueChange={handleToggleBiometrics}
                 disabled={!isBiometricSupported || !isBiometricEnrolled || isBioToggling}
-                trackColor={{ false: '#1E293B', true: Palette.emerald }}
+                trackColor={{ false: colors.elevated, true: colors.primary }}
                 thumbColor="#FFFFFF"
               />
             )}
           </View>
-        </View>
 
-        {/* PIN MANAGEMENT (SECTION 6) */}
-        <View style={styles.sectionCard}>
-          <View style={styles.cardHeaderWithIcon}>
-            <Ionicons name="keypad-outline" size={20} color={Palette.emerald} />
-            <Text style={styles.sectionHeaderTitle}>SECURITY PIN CREDENTIALS</Text>
-          </View>
-          <Text style={styles.sectionDesc}>
-            The 4-digit security PIN is hashed using BCrypt on the PostgreSQL backend.
-          </Text>
-
+          {/* Change Security PIN Row */}
           <TouchableOpacity
-            style={styles.actionBtnOutline}
+            style={[styles.securityRowButton, { borderTopColor: colors.border }]}
             onPress={() => {
               setPinError(null);
               setPinModalVisible(true);
             }}
             activeOpacity={0.75}
           >
-            <Ionicons name="key-outline" size={16} color={Palette.emerald} />
-            <Text style={styles.actionBtnOutlineText}>Change Security PIN</Text>
-            <Ionicons name="chevron-forward" size={16} color="#64748B" />
+            <View style={styles.securityRowLeft}>
+              <Ionicons name="keypad-outline" size={18} color={colors.textSecondary} />
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.settingLabel, { color: colors.text }]}>{t('securityPin')}</Text>
+                <Text style={[styles.settingSubLabel, { color: colors.textMuted }]}>{t('changePinDesc')}</Text>
+              </View>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
           </TouchableOpacity>
         </View>
 
-        {/* CORPORATE PAYMENT COORDINATES */}
-        <View style={styles.sectionCard}>
-          <View style={styles.coordHeader}>
-            <View>
-              <Text style={styles.sectionHeaderTitle}>SHRESTHA SERVICES BANK DETAILS</Text>
-              <Text style={styles.sectionDesc}>
-                Attached automatically to client payment notices & receipts.
-              </Text>
-            </View>
-            <TouchableOpacity
-              style={styles.copyBtn}
-              onPress={copyBankDetails}
-              activeOpacity={0.7}
-            >
-              <Ionicons
-                name={copiedAccount ? 'checkmark' : 'copy-outline'}
-                size={15}
-                color={copiedAccount ? '#10B981' : '#94A3B8'}
-              />
-              <Text style={[styles.copyBtnText, copiedAccount && { color: '#10B981' }]}>
-                {copiedAccount ? 'Copied' : 'Copy'}
-              </Text>
-            </TouchableOpacity>
+        {/* ============================================================ */}
+        {/* SECTION 4: AUDIT LOG TRAIL (Separate Dedicated Card)         */}
+        {/* ============================================================ */}
+        <View style={[styles.sectionCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <View style={styles.cardTitleRow}>
+            <Ionicons name="document-text-outline" size={18} color={colors.text} />
+            <Text style={[styles.cardSectionTitle, { color: colors.text }]}>{t('auditLogTrail')}</Text>
           </View>
-
-          <View style={styles.bankDetailTable}>
-            <View style={styles.bankRow}>
-              <Text style={styles.bankLabel}>Bank Name:</Text>
-              <Text style={styles.bankValue}>{CONFIG.PAYMENT_INFO.BANK_NAME}</Text>
-            </View>
-            <View style={styles.bankRow}>
-              <Text style={styles.bankLabel}>Account Name:</Text>
-              <Text style={styles.bankValue}>{CONFIG.PAYMENT_INFO.ACCOUNT_NAME}</Text>
-            </View>
-            <View style={styles.bankRow}>
-              <Text style={styles.bankLabel}>Account Number:</Text>
-              <Text style={[styles.bankValue, { color: '#10B981', fontWeight: '800' }]}>
-                {CONFIG.PAYMENT_INFO.ACCOUNT_NUMBER}
-              </Text>
-            </View>
-            <View style={styles.bankRow}>
-              <Text style={styles.bankLabel}>Branch:</Text>
-              <Text style={styles.bankValue}>{CONFIG.PAYMENT_INFO.BRANCH}</Text>
-            </View>
-            <View style={[styles.bankRow, { borderBottomWidth: 0 }]}>
-              <Text style={styles.bankLabel}>eSewa / Khalti ID:</Text>
-              <Text style={[styles.bankValue, { color: '#818CF8', fontWeight: '800' }]}>
-                {CONFIG.PAYMENT_INFO.ESEWA_ID}
-              </Text>
-            </View>
-          </View>
-        </View>
-
-        {/* AUDIT LOG TRAIL (SECTION 12 & 13) */}
-        <View style={styles.sectionCard}>
-          <View style={styles.cardHeaderWithIcon}>
-            <Ionicons name="document-text-outline" size={20} color={Palette.emerald} />
-            <Text style={styles.sectionHeaderTitle}>POSTGRESQL AUDIT LOG TRAIL</Text>
-          </View>
-          <Text style={styles.sectionDesc}>
-            {isAdmin
-              ? 'Real-time security events and transactions recorded in PostgreSQL.'
-              : 'Audit log access is restricted to Executive Handlers (ROLE_OFFICE_ADMIN).'}
+          <Text style={[styles.sectionDesc, { color: colors.textMuted }]}>
+            {isAdmin ? t('auditDescAdmin') : t('auditDescStaff')}
           </Text>
 
           {isAdmin ? (
-            <View style={styles.auditList}>
-              {auditLogs.slice(0, 8).map(log => (
-                <View key={log.id} style={styles.auditRow}>
-                  <View style={styles.auditDot} />
-                  <View style={{ flex: 1 }}>
-                    <View style={styles.auditHeaderRow}>
-                      <Text style={styles.auditAction}>{log.action}</Text>
-                      <Text style={styles.auditTime}>
-                        {new Date(log.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+            auditLogs.length > 0 ? (
+              <View style={styles.auditList}>
+                {auditLogs.slice(0, 8).map((log, idx) => (
+                  <View
+                    key={log.id}
+                    style={[
+                      styles.auditRow,
+                      { borderBottomColor: colors.border },
+                      idx === Math.min(auditLogs.length, 8) - 1 && { borderBottomWidth: 0 },
+                    ]}
+                  >
+                    <View style={[styles.auditDot, { backgroundColor: colors.textSecondary }]} />
+                    <View style={{ flex: 1 }}>
+                      <View style={styles.auditHeaderRow}>
+                        <Text style={[styles.auditAction, { color: colors.text }]}>{log.action}</Text>
+                        <Text style={[styles.auditTime, { color: colors.textMuted }]}>
+                          {new Date(log.timestamp).toLocaleTimeString([], {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </Text>
+                      </View>
+                      <Text style={[styles.auditDetails, { color: colors.textSecondary }]} numberOfLines={2}>
+                        {log.details}
+                      </Text>
+                      <Text style={[styles.auditMeta, { color: colors.textMuted }]}>
+                        {log.username} • {log.ipAddress}
                       </Text>
                     </View>
-                    <Text style={styles.auditDetails} numberOfLines={2}>{log.details}</Text>
-                    <Text style={styles.auditMeta}>by {log.username} • {log.ipAddress}</Text>
                   </View>
-                </View>
-              ))}
-            </View>
+                ))}
+              </View>
+            ) : (
+              <Text style={[styles.emptyAuditText, { color: colors.textMuted }]}>{t('noAuditLogs')}</Text>
+            )
           ) : (
-            <View style={styles.restrictedNotice}>
-              <Ionicons name="lock-closed" size={16} color="#94A3B8" />
-              <Text style={styles.restrictedNoticeText}>
-                Restricted to Office Admin accounts
+            <View style={[styles.restrictedNotice, { backgroundColor: colors.canvas, borderColor: colors.border }]}>
+              <Ionicons name="lock-closed-outline" size={16} color={colors.textMuted} />
+              <Text style={[styles.restrictedNoticeText, { color: colors.textSecondary }]}>
+                {t('auditAdminOnly')}
               </Text>
             </View>
           )}
         </View>
 
-        {/* SIGN OUT BUTTON */}
-        <TouchableOpacity
-          style={styles.logoutBtn}
-          onPress={handleLogout}
-          activeOpacity={0.8}
-        >
-          <Ionicons name="log-out-outline" size={18} color="#EF4444" />
-          <Text style={styles.logoutBtnText}>Lock Vault & Sign Out</Text>
-        </TouchableOpacity>
+        {/* ============================================================ */}
+        {/* SECTION 5: COMPANY PAYMENT DETAILS                           */}
+        {/* ============================================================ */}
+        <View style={[styles.sectionCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <View style={styles.coordHeader}>
+            <View style={{ flex: 1, marginRight: 10 }}>
+              <Text style={[styles.cardSectionTitle, { color: colors.text }]}>{t('companyPaymentDetails')}</Text>
+              <Text style={[styles.sectionDesc, { color: colors.textMuted }]}>{t('companyPaymentDesc')}</Text>
+            </View>
+            <TouchableOpacity
+              style={[styles.copyBtn, { backgroundColor: colors.elevated, borderColor: colors.borderStrong }]}
+              onPress={copyBankDetails}
+              activeOpacity={0.75}
+            >
+              <Ionicons
+                name={copiedAccount ? 'checkmark' : 'copy-outline'}
+                size={15}
+                color={copiedAccount ? colors.success : colors.textSecondary}
+              />
+              <Text style={[styles.copyBtnText, { color: copiedAccount ? colors.success : colors.text }]}>
+                {copiedAccount ? t('copied') : t('copy')}
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          <View style={[styles.bankDetailTable, { backgroundColor: colors.canvas, borderColor: colors.border }]}>
+            <View style={[styles.bankRow, { borderBottomColor: colors.border }]}>
+              <Text style={[styles.bankLabel, { color: colors.textMuted }]}>{t('bankName')}</Text>
+              <Text style={[styles.bankValue, { color: colors.text }]}>{CONFIG.PAYMENT_INFO.BANK_NAME}</Text>
+            </View>
+            <View style={[styles.bankRow, { borderBottomColor: colors.border }]}>
+              <Text style={[styles.bankLabel, { color: colors.textMuted }]}>{t('accountName')}</Text>
+              <Text style={[styles.bankValue, { color: colors.text }]}>{CONFIG.PAYMENT_INFO.ACCOUNT_NAME}</Text>
+            </View>
+            <View style={[styles.bankRow, { borderBottomColor: colors.border }]}>
+              <Text style={[styles.bankLabel, { color: colors.textMuted }]}>{t('accountNumber')}</Text>
+              <Text style={[styles.bankValue, { color: colors.text }]}>{CONFIG.PAYMENT_INFO.ACCOUNT_NUMBER}</Text>
+            </View>
+            <View style={[styles.bankRow, { borderBottomColor: colors.border }]}>
+              <Text style={[styles.bankLabel, { color: colors.textMuted }]}>{t('branch')}</Text>
+              <Text style={[styles.bankValue, { color: colors.text }]}>{CONFIG.PAYMENT_INFO.BRANCH}</Text>
+            </View>
+            <View style={[styles.bankRow, { borderBottomWidth: 0 }]}>
+              <Text style={[styles.bankLabel, { color: colors.textMuted }]}>{t('esewaKhaltiId')}</Text>
+              <Text style={[styles.bankValue, { color: colors.text }]}>{CONFIG.PAYMENT_INFO.ESEWA_ID}</Text>
+            </View>
+          </View>
+        </View>
       </ScrollView>
 
       {/* CHANGE PIN MODAL */}
@@ -367,30 +455,28 @@ export default function SecuritySettingsScreen() {
         onRequestClose={() => setPinModalVisible(false)}
       >
         <KeyboardAvoidingView
-          style={styles.modalBackdrop}
+          style={[styles.modalBackdrop, { backgroundColor: colors.overlay }]}
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         >
-          <View style={styles.modalContainer}>
-            <Text style={styles.modalTitle}>Update Security PIN</Text>
-            <Text style={styles.modalBody}>
-              Enter your current PIN (if set) and your new 4-digit code.
-            </Text>
+          <View style={[styles.modalContainer, { backgroundColor: colors.surface, borderColor: colors.borderStrong }]}>
+            <Text style={[styles.modalTitle, { color: colors.text }]}>{t('changeSecurityPin')}</Text>
+            <Text style={[styles.modalBody, { color: colors.textSecondary }]}>{t('changePinModalDesc')}</Text>
 
             {pinError && (
-              <View style={styles.modalErrorBanner}>
-                <Ionicons name="alert-circle" size={16} color="#EF4444" />
-                <Text style={styles.modalErrorText}>{pinError}</Text>
+              <View style={[styles.modalErrorBanner, { backgroundColor: colors.dangerWash }]}>
+                <Ionicons name="alert-circle" size={16} color={colors.error} />
+                <Text style={[styles.modalErrorText, { color: colors.error }]}>{pinError}</Text>
               </View>
             )}
 
             <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>Current Security PIN (Optional)</Text>
+              <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>{t('currentPin')}</Text>
               <TextInput
-                style={styles.modalInput}
+                style={[styles.modalInput, { backgroundColor: colors.canvas, borderColor: colors.border, color: colors.text }]}
                 value={oldPin}
                 onChangeText={setOldPin}
-                placeholder="Current PIN"
-                placeholderTextColor="#64748B"
+                placeholder="••••"
+                placeholderTextColor={colors.textMuted}
                 keyboardType="numeric"
                 maxLength={6}
                 secureTextEntry
@@ -398,13 +484,13 @@ export default function SecuritySettingsScreen() {
             </View>
 
             <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>New Security PIN (4-6 Digits)</Text>
+              <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>{t('newPin')}</Text>
               <TextInput
-                style={styles.modalInput}
+                style={[styles.modalInput, { backgroundColor: colors.canvas, borderColor: colors.border, color: colors.text }]}
                 value={newPin}
                 onChangeText={setNewPin}
-                placeholder="New PIN"
-                placeholderTextColor="#64748B"
+                placeholder="••••"
+                placeholderTextColor={colors.textMuted}
                 keyboardType="numeric"
                 maxLength={6}
                 secureTextEntry
@@ -412,13 +498,13 @@ export default function SecuritySettingsScreen() {
             </View>
 
             <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>Confirm New Security PIN</Text>
+              <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>{t('confirmNewPin')}</Text>
               <TextInput
-                style={styles.modalInput}
+                style={[styles.modalInput, { backgroundColor: colors.canvas, borderColor: colors.border, color: colors.text }]}
                 value={confirmPin}
                 onChangeText={setConfirmPin}
-                placeholder="Confirm New PIN"
-                placeholderTextColor="#64748B"
+                placeholder="••••"
+                placeholderTextColor={colors.textMuted}
                 keyboardType="numeric"
                 maxLength={6}
                 secureTextEntry
@@ -427,21 +513,21 @@ export default function SecuritySettingsScreen() {
 
             <View style={styles.modalButtonRow}>
               <TouchableOpacity
-                style={styles.modalCancelBtn}
+                style={[styles.modalCancelBtn, { backgroundColor: colors.elevated }]}
                 onPress={() => setPinModalVisible(false)}
               >
-                <Text style={styles.modalCancelText}>Cancel</Text>
+                <Text style={[styles.modalCancelText, { color: colors.textSecondary }]}>{t('cancel')}</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
-                style={styles.modalSaveBtn}
+                style={[styles.modalSaveBtn, { backgroundColor: colors.actionPrimary }]}
                 onPress={handleChangePinSubmit}
                 disabled={isPinSubmitting}
               >
                 {isPinSubmitting ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
+                  <ActivityIndicator size="small" color={colors.actionPrimaryText} />
                 ) : (
-                  <Text style={styles.modalSaveText}>Save PIN</Text>
+                  <Text style={[styles.modalSaveText, { color: colors.actionPrimaryText }]}>{t('savePin')}</Text>
                 )}
               </TouchableOpacity>
             </View>
@@ -453,171 +539,189 @@ export default function SecuritySettingsScreen() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: Design.color.canvas,
-  },
-  container: {
-    flex: 1,
-  },
-  scrollContent: {
-    padding: 16,
-    paddingBottom: 40,
-  },
-  vaultSecurityCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Design.color.surface,
-    borderRadius: Design.radius.lg,
-    padding: 16,
-    marginBottom: 16,
+  safeArea: { flex: 1 },
+  container: { flex: 1 },
+  scrollContent: { paddingTop: 4, paddingBottom: 40 },
+  sectionCard: {
+    borderRadius: 16,
+    marginHorizontal: 20,
+    padding: 20,
+    marginBottom: 14,
     borderWidth: 1,
-    borderColor: Design.color.border,
   },
-  vaultIconBox: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 14,
-  },
-  vaultTextWrap: {
-    flex: 1,
-  },
-  vaultTitle: {
-    color: '#F8FAFC',
-    fontSize: 16,
+  sectionEyebrow: {
+    fontSize: 12,
     fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.7,
+    marginBottom: 14,
   },
-  vaultSubtitle: {
-    color: '#6EE7B7',
-    fontSize: 12,
-    marginTop: 2,
-  },
-  instantLockBtn: {
+  userHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#1B2433',
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#2A374D',
-    gap: 6,
-  },
-  instantLockText: {
-    color: '#F8FAFC',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  userCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Design.color.surface,
-    borderRadius: Design.radius.lg,
-    padding: 16,
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: Design.color.border,
   },
   userAvatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: '#1B2433',
+    width: 52,
+    height: 52,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 14,
     borderWidth: 1,
-    borderColor: '#2A374D',
   },
-  userName: {
-    color: '#F8FAFC',
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  userEmail: {
-    color: '#94A3B8',
-    fontSize: 13,
-    marginTop: 2,
-  },
-  rolePillWrap: {
-    marginTop: 6,
+  userAvatarText: { fontSize: 18, fontWeight: '700' },
+  userName: { fontSize: 17, fontWeight: '700' },
+  userEmail: { fontSize: 13, marginTop: 2 },
+  userMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 10,
+    marginTop: 8,
   },
   rolePill: {
-    alignSelf: 'flex-start',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 9,
+    paddingVertical: 4,
     borderRadius: 6,
-  },
-  rolePillText: {
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 0.5,
-  },
-  sectionCard: {
-    backgroundColor: Design.color.surface,
-    borderRadius: Design.radius.lg,
-    padding: 16,
-    marginBottom: 16,
     borderWidth: 1,
-    borderColor: Design.color.border,
   },
-  cardHeaderWithIcon: {
+  roleDot: { width: 6, height: 6, borderRadius: 3, marginRight: 6 },
+  rolePillText: { fontSize: 12, fontWeight: '600' },
+  companyLabel: { fontSize: 12, fontWeight: '500' },
+  userActionRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 18,
+    paddingTop: 16,
+    borderTopWidth: 1,
+  },
+  userSecondaryBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingVertical: 11,
+    gap: 6,
+  },
+  userSecondaryBtnText: { fontSize: 13, fontWeight: '600' },
+  userSignOutBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(239, 68, 68, 0.25)',
+    borderRadius: 10,
+    paddingVertical: 11,
+    gap: 6,
+  },
+  userSignOutBtnText: { fontSize: 13, fontWeight: '600' },
+
+  // Appearance & Language Card
+  prefBlock: {
+    gap: 12,
+    paddingBottom: 14,
+  },
+  prefDivider: {
+    borderTopWidth: 1,
+    paddingTop: 14,
+    paddingBottom: 0,
+  },
+  prefLabelCol: {
+    gap: 2,
+  },
+  segmentedPill: {
+    flexDirection: 'row',
+    borderRadius: 10,
+    padding: 4,
+    borderWidth: 1,
+  },
+  segmentOption: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 9,
+    borderRadius: 8,
+    gap: 6,
+  },
+  segmentOptionText: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+
+  // Security Section
+  cardTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    marginBottom: 4,
+    marginBottom: 8,
   },
-  sectionHeaderTitle: {
-    color: '#F8FAFC',
-    fontSize: 12,
+  cardSectionTitle: {
+    fontSize: 16,
     fontWeight: '700',
-    letterSpacing: 1,
   },
-  sectionDesc: {
-    color: '#94A3B8',
-    fontSize: 12,
-    lineHeight: 17,
-    marginBottom: 14,
-  },
-  settingRow: {
+  securityItem: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 8,
+    paddingVertical: 14,
     borderTopWidth: 1,
-    borderTopColor: '#1E293B',
   },
-  settingLabel: {
-    color: '#F8FAFC',
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  settingSubLabel: {
-    color: '#64748B',
-    fontSize: 11,
-    marginTop: 2,
-  },
-  actionBtnOutline: {
+  securityRowButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#1B2433',
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#2A374D',
+    paddingTop: 14,
+    paddingBottom: 2,
+    borderTopWidth: 1,
   },
-  actionBtnOutlineText: {
-    color: '#F8FAFC',
-    fontSize: 13,
-    fontWeight: '600',
+  securityRowLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
     flex: 1,
-    marginLeft: 10,
+    marginRight: 10,
   },
+  settingLabel: { fontSize: 14, fontWeight: '600' },
+  settingSubLabel: { fontSize: 12, marginTop: 2 },
+
+  // Audit Log Section
+  sectionDesc: { fontSize: 13, lineHeight: 18, marginBottom: 12 },
+  auditList: { marginTop: 4 },
+  auditRow: {
+    flexDirection: 'row',
+    paddingVertical: 11,
+    borderBottomWidth: 1,
+  },
+  auditDot: { width: 7, height: 7, borderRadius: 3.5, marginTop: 6, marginRight: 10 },
+  auditHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 3,
+    gap: 8,
+  },
+  auditAction: { fontSize: 13, fontWeight: '600' },
+  auditTime: { fontSize: 12 },
+  auditDetails: { fontSize: 12, lineHeight: 17 },
+  auditMeta: { fontSize: 11, marginTop: 3 },
+  emptyAuditText: { fontSize: 13, paddingVertical: 8 },
+  restrictedNotice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    padding: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  restrictedNoticeText: { fontSize: 12, flex: 1 },
+
+  // Payment Details
   coordHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -626,203 +730,56 @@ const styles = StyleSheet.create({
   copyBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#1B2433',
-    paddingVertical: 6,
-    paddingHorizontal: 10,
+    paddingVertical: 7,
+    paddingHorizontal: 12,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#2A374D',
-    gap: 4,
+    gap: 5,
   },
-  copyBtnText: {
-    color: '#94A3B8',
-    fontSize: 11,
-    fontWeight: '600',
-  },
+  copyBtnText: { fontSize: 12, fontWeight: '600' },
   bankDetailTable: {
-    marginTop: 8,
-    backgroundColor: Design.color.canvas,
     borderRadius: 12,
-    padding: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 4,
     borderWidth: 1,
-    borderColor: Design.color.border,
   },
   bankRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    paddingVertical: 8,
+    paddingVertical: 11,
     borderBottomWidth: 1,
-    borderBottomColor: '#1E293B',
+    gap: 12,
   },
-  bankLabel: {
-    color: '#94A3B8',
-    fontSize: 12,
-  },
-  bankValue: {
-    color: '#F8FAFC',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  auditList: {
-    marginTop: 4,
-  },
-  auditRow: {
-    flexDirection: 'row',
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: '#1E293B',
-  },
-  auditDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#10B981',
-    marginTop: 5,
-    marginRight: 10,
-  },
-  auditHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 2,
-  },
-  auditAction: {
-    color: '#F8FAFC',
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  auditTime: {
-    color: '#64748B',
-    fontSize: 11,
-  },
-  auditDetails: {
-    color: '#94A3B8',
-    fontSize: 11,
-    lineHeight: 16,
-  },
-  auditMeta: {
-    color: '#64748B',
-    fontSize: 10,
-    marginTop: 2,
-  },
-  restrictedNotice: {
+  bankLabel: { fontSize: 13 },
+  bankValue: { fontSize: 13, fontWeight: '600', flexShrink: 1, textAlign: 'right' },
+
+  // Modal
+  modalBackdrop: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 20 },
+  modalContainer: { width: '100%', maxWidth: 400, borderRadius: 20, padding: 22, borderWidth: 1 },
+  modalTitle: { fontSize: 18, fontWeight: '700', marginBottom: 6 },
+  modalBody: { fontSize: 13, lineHeight: 19, marginBottom: 16 },
+  modalErrorBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
     padding: 12,
-    backgroundColor: Design.color.canvas,
     borderRadius: 10,
-    borderWidth: 1,
-    borderColor: Design.color.border,
+    marginBottom: 14,
   },
-  restrictedNoticeText: {
-    color: '#94A3B8',
-    fontSize: 12,
-  },
-  logoutBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(239, 68, 68, 0.1)',
-    borderWidth: 1,
-    borderColor: 'rgba(239, 68, 68, 0.3)',
-    borderRadius: 14,
-    paddingVertical: 14,
-    gap: 8,
-    marginTop: 8,
-    marginBottom: 20,
-  },
-  logoutBtnText: {
-    color: '#EF4444',
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.75)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 24,
-  },
-  modalContainer: {
-    width: '100%',
-    maxWidth: 380,
-    backgroundColor: Design.color.surface,
-    borderRadius: Design.radius.xl,
-    padding: 20,
-    borderWidth: 1,
-    borderColor: Design.color.borderStrong,
-  },
-  modalTitle: {
-    color: '#F8FAFC',
-    fontSize: 18,
-    fontWeight: '700',
-    marginBottom: 6,
-  },
-  modalBody: {
-    color: '#94A3B8',
-    fontSize: 12,
-    lineHeight: 18,
-    marginBottom: 16,
-  },
-  modalErrorBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: 'rgba(239, 68, 68, 0.15)',
-    padding: 10,
-    borderRadius: 10,
-    marginBottom: 12,
-  },
-  modalErrorText: {
-    color: '#FCA5A5',
-    fontSize: 12,
-    flex: 1,
-  },
-  inputGroup: {
-    marginBottom: 12,
-  },
-  inputLabel: {
-    color: '#94A3B8',
-    fontSize: 11,
-    fontWeight: '600',
-    marginBottom: 4,
-  },
+  modalErrorText: { fontSize: 13, flex: 1 },
+  inputGroup: { marginBottom: 14 },
+  inputLabel: { fontSize: 13, fontWeight: '600', marginBottom: 6 },
   modalInput: {
-    backgroundColor: Design.color.canvas,
     borderWidth: 1,
-    borderColor: Design.color.border,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    color: Design.color.text,
-    fontSize: 13,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 15,
     letterSpacing: 1.2,
   },
-  modalButtonRow: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    gap: 10,
-    marginTop: 16,
-  },
-  modalCancelBtn: {
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    borderRadius: 10,
-  },
-  modalCancelText: {
-    color: '#94A3B8',
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  modalSaveBtn: {
-    backgroundColor: Design.color.primary,
-    paddingVertical: 10,
-    paddingHorizontal: 18,
-    borderRadius: 10,
-  },
-  modalSaveText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '700',
-  },
+  modalButtonRow: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 16 },
+  modalCancelBtn: { paddingVertical: 12, paddingHorizontal: 18, borderRadius: 10 },
+  modalCancelText: { fontSize: 14, fontWeight: '600' },
+  modalSaveBtn: { paddingVertical: 12, paddingHorizontal: 22, borderRadius: 10 },
+  modalSaveText: { fontSize: 14, fontWeight: '700' },
 });

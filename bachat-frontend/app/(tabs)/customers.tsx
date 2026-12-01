@@ -14,27 +14,23 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 
 import { HeaderBranding } from '@/components/HeaderBranding';
 import { useLedger } from '@/context/LedgerContext';
-import { useAuth } from '@/context/AuthContext';
-import { Palette } from '@/constants/Colors';
+import { usePreferences } from '@/context/PreferencesContext';
 import { CustomerModel } from '@/services/mockData';
 import { CONFIG } from '@/constants/Config';
 import { PartyKhataModal } from '@/components/PartyKhataModal';
-import { Design } from '@/constants/Design';
 
 export default function CustomersScreen() {
-  const { customers, addCustomer, toggleCustomerActive } = useLedger();
-  const { isAdmin } = useAuth();
+  const { customers, addCustomer } = useLedger();
+  const { colors, t } = usePreferences();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [filterType, setFilterType] = useState<'ALL' | 'DUE' | 'SETTLED'>('ALL');
   const [modalVisible, setModalVisible] = useState(false);
   const [selectedCustomer, setSelectedCustomer] = useState<CustomerModel | null>(null);
 
-  // New Client Form State
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -65,15 +61,15 @@ export default function CustomersScreen() {
     try {
       const balance = c.outstandingBalance || 0;
       const message =
-        `🙏 *NAMASTE, ${c.name.toUpperCase()}*\n\n` +
-        `This is a gentle reminder from *Shrestha Services* regarding outstanding invoice dues of *${CONFIG.CURRENCY_SYMBOL} ${balance.toLocaleString('en-IN')}*.\n\n` +
-        `*Corporate Payment Details:*\n` +
+        `Hello ${c.name},\n\n` +
+        `This is a reminder from Shrestha Services regarding your outstanding balance of ${CONFIG.CURRENCY_SYMBOL} ${balance.toLocaleString('en-US')}.\n\n` +
+        `Corporate Payment Details:\n` +
         `• Bank: ${CONFIG.PAYMENT_INFO.BANK_NAME}\n` +
-        `• Account No: ${CONFIG.PAYMENT_INFO.ACCOUNT_NUMBER}\n` +
+        `• Account Number: ${CONFIG.PAYMENT_INFO.ACCOUNT_NUMBER}\n` +
         `• Account Name: ${CONFIG.PAYMENT_INFO.ACCOUNT_NAME}\n` +
         `• eSewa / Khalti: ${CONFIG.PAYMENT_INFO.ESEWA_ID}\n\n` +
-        `Kindly initiate settlement or contact accounts at ${CONFIG.PAYMENT_INFO.OFFICE_CONTACT}.\n\n` +
-        `Thank you for your business!`;
+        `Please contact our accounts team at ${CONFIG.PAYMENT_INFO.OFFICE_CONTACT} once processed.\n\n` +
+        `Thank you,\nShrestha Services`;
 
       await Share.share({
         message,
@@ -86,11 +82,11 @@ export default function CustomersScreen() {
 
   const handleCreateCustomer = async () => {
     if (!name.trim()) {
-      Alert.alert('Validation Error', 'Corporate/Client name is required.');
+      Alert.alert(t('validationError'), t('clientNameReq'));
       return;
     }
     if (!phone.trim()) {
-      Alert.alert('Validation Error', 'Primary phone contact is required.');
+      Alert.alert(t('validationError'), t('phoneReq'));
       return;
     }
 
@@ -105,7 +101,7 @@ export default function CustomersScreen() {
         active: true,
       });
 
-      Alert.alert('Party Added', `${name} has been enrolled in the Khata directory.`);
+      Alert.alert(t('addNewClient'), `${name.trim()}`);
       setName('');
       setEmail('');
       setPhone('');
@@ -113,80 +109,74 @@ export default function CustomersScreen() {
       setPanVat('');
       setModalVisible(false);
     } catch (e: any) {
-      Alert.alert('Error', e.message || 'Failed to create customer profile.');
+      Alert.alert(t('validationError'), e.message || 'Failed to add client.');
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top']}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.canvas }]} edges={['top']}>
       <ScrollView
         style={styles.container}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* Header */}
-        <HeaderBranding subtitle="पार्टी हिसाब-किताब (Khata Parties)" />
+        <HeaderBranding subtitle={t('clientDirectory')} />
 
-        {/* Bachat Party Balance Summary */}
-        <View style={styles.summaryContainer}>
+        {/* Summary Card */}
+        <View style={[styles.summaryContainer, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <View style={styles.summaryBox}>
-            <View style={styles.summaryIconWrapGet}>
-              <Ionicons name="arrow-down-circle" size={18} color="#10B981" />
+            <View style={[styles.summaryIconWrapGet, { backgroundColor: colors.primaryWash }]}>
+              <Ionicons name="arrow-down-circle-outline" size={20} color={colors.success} />
             </View>
-            <View>
-              <Text style={styles.summaryLabel}>लिनुपर्ने बाँकी (You'll Get)</Text>
-              <Text style={styles.summaryAmountGet}>
-                {CONFIG.CURRENCY_SYMBOL} {totalReceivables.toLocaleString('en-IN')}
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.summaryLabel, { color: colors.textMuted }]}>{t('totalReceivable')}</Text>
+              <Text style={[styles.summaryAmountGet, { color: colors.success }]} numberOfLines={1} adjustsFontSizeToFit>
+                {CONFIG.CURRENCY_SYMBOL} {totalReceivables.toLocaleString('en-US')}
               </Text>
             </View>
           </View>
 
-          <View style={styles.summaryDivider} />
+          <View style={[styles.summaryDivider, { backgroundColor: colors.border }]} />
 
           <View style={styles.summaryBox}>
-            <View style={styles.summaryIconWrapGive}>
-              <Ionicons name="arrow-up-circle" size={18} color="#94A3B8" />
+            <View style={[styles.summaryIconWrapNeutral, { backgroundColor: colors.elevated }]}>
+              <Ionicons name="people-outline" size={20} color={colors.textSecondary} />
             </View>
-            <View>
-              <Text style={styles.summaryLabel}>तिर्नुपर्ने (You'll Give)</Text>
-              <Text style={styles.summaryAmountGive}>
-                {CONFIG.CURRENCY_SYMBOL} 0
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.summaryLabel, { color: colors.textMuted }]}>{t('activeClients')}</Text>
+              <Text style={[styles.summaryAmountNeutral, { color: colors.text }]}>
+                {customers.filter(c => c.active).length}
               </Text>
             </View>
           </View>
         </View>
 
-        {/* Search & Enrol Bar */}
+        {/* Search & Add Button */}
         <View style={styles.searchRow}>
-          <View style={styles.searchContainer}>
-            <Ionicons name="search" size={16} color="#64748B" style={styles.searchIcon} />
+          <View style={[styles.searchContainer, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Ionicons name="search-outline" size={18} color={colors.textMuted} style={styles.searchIcon} />
             <TextInput
-              style={styles.searchInput}
-              placeholder="Search by party, PAN/VAT, phone..."
-              placeholderTextColor="#64748B"
+              style={[styles.searchInput, { color: colors.text }]}
+              placeholder={t('searchClientsPlaceholder')}
+              placeholderTextColor={colors.textMuted}
               value={searchQuery}
               onChangeText={setSearchQuery}
             />
             {searchQuery.length > 0 && (
               <TouchableOpacity onPress={() => setSearchQuery('')}>
-                <Ionicons name="close-circle" size={16} color="#64748B" />
+                <Ionicons name="close-circle" size={18} color={colors.textMuted} />
               </TouchableOpacity>
             )}
           </View>
 
           <TouchableOpacity
-            style={styles.addBtn}
+            style={[styles.addBtn, { backgroundColor: colors.actionPrimary }]}
             onPress={() => setModalVisible(true)}
             activeOpacity={0.8}
           >
-            <LinearGradient
-              colors={['#10B981', '#059669']}
-              style={styles.addBtnGradient}
-            >
-              <Ionicons name="person-add" size={16} color="#FFFFFF" />
-            </LinearGradient>
+            <Ionicons name="person-add-outline" size={20} color={colors.actionPrimaryText} />
           </TouchableOpacity>
         </View>
 
@@ -196,23 +186,22 @@ export default function CustomersScreen() {
             const active = filterType === f;
             const label =
               f === 'ALL'
-                ? `All Parties (${customers.length})`
+                ? `${t('filterAll')} (${customers.length})`
                 : f === 'DUE'
-                ? `लिनुपर्ने बाँकी (${customers.filter(c => (c.outstandingBalance || 0) > 0).length})`
-                : `हिसाब चुक्ता (${customers.filter(c => (c.outstandingBalance || 0) === 0).length})`;
+                ? `${t('filterDue')} (${customers.filter(c => (c.outstandingBalance || 0) > 0).length})`
+                : `${t('settled')} (${customers.filter(c => (c.outstandingBalance || 0) === 0).length})`;
             return (
               <TouchableOpacity
                 key={f}
-                style={[styles.filterPill, active && styles.filterPillActive]}
+                style={[
+                  styles.filterPill,
+                  { backgroundColor: colors.surface, borderColor: colors.border },
+                  active && { backgroundColor: colors.elevated, borderColor: colors.borderStrong },
+                ]}
                 onPress={() => setFilterType(f)}
-                activeOpacity={0.7}
+                activeOpacity={0.75}
               >
-                <Text
-                  style={[
-                    styles.filterPillText,
-                    active && styles.filterPillTextActive,
-                  ]}
-                >
+                <Text style={[styles.filterPillText, { color: active ? colors.text : colors.textMuted }]}>
                   {label}
                 </Text>
               </TouchableOpacity>
@@ -220,7 +209,7 @@ export default function CustomersScreen() {
           })}
         </View>
 
-        {/* Party Cards List */}
+        {/* Client Cards */}
         <View style={styles.customerList}>
           {filteredCustomers.length > 0 ? (
             filteredCustomers.map(customer => {
@@ -228,124 +217,116 @@ export default function CustomersScreen() {
               const hasDebt = balance > 0;
 
               return (
-                <View
+                <TouchableOpacity
                   key={customer.id}
-                  style={styles.customerCard}
+                  style={[styles.customerCard, { backgroundColor: colors.surface, borderColor: colors.border }]}
+                  onPress={() => setSelectedCustomer(customer)}
+                  activeOpacity={0.8}
                 >
                   <View style={styles.cardHeader}>
-                    {/* Avatar Initials */}
                     <View
                       style={[
                         styles.avatarBox,
-                        { borderColor: hasDebt ? '#F43F5E' : '#10B981' },
+                        {
+                          backgroundColor: colors.elevated,
+                          borderColor: hasDebt ? 'rgba(239, 68, 68, 0.4)' : colors.borderStrong,
+                        },
                       ]}
                     >
-                      <Text style={styles.avatarText}>
+                      <Text style={[styles.avatarText, { color: colors.text }]}>
                         {customer.name.slice(0, 2).toUpperCase()}
                       </Text>
                     </View>
 
-                    {/* Customer Info */}
                     <View style={styles.infoCol}>
                       <View style={styles.nameRow}>
-                        <Text style={styles.customerName} numberOfLines={1}>
+                        <Text style={[styles.customerName, { color: colors.text }]} numberOfLines={1}>
                           {customer.name}
                         </Text>
                         {!customer.active && (
-                          <View style={styles.inactiveBadge}>
-                            <Text style={styles.inactiveText}>Inactive</Text>
+                          <View style={[styles.inactiveBadge, { backgroundColor: colors.dangerWash }]}>
+                            <Text style={[styles.inactiveText, { color: colors.error }]}>Inactive</Text>
                           </View>
                         )}
                       </View>
+                      <Text style={[styles.contactInline, { color: colors.textSecondary }]}>
+                        {customer.phoneNumber}
+                      </Text>
                     </View>
 
-                    {/* Outstanding Balance */}
                     <View style={styles.balanceCol}>
                       <Text
                         style={[
-                          styles.balanceAmount,
-                          { color: hasDebt ? '#F43F5E' : '#10B981' },
+                          styles.balanceStatus,
+                          { color: hasDebt ? colors.error : colors.success },
                         ]}
                       >
-                        {hasDebt ? 'लिनुपर्ने' : 'चुक्ता'}
+                        {hasDebt ? t('balanceDue') : t('settled')}
                       </Text>
-                      <Text
-                        style={[
-                          styles.balanceValue,
-                          { color: hasDebt ? '#F8FAFC' : '#10B981' },
-                        ]}
-                      >
-                        {CONFIG.CURRENCY_SYMBOL} {balance.toLocaleString('en-IN')}
+                      <Text style={[styles.balanceValue, { color: colors.text }]}>
+                        {CONFIG.CURRENCY_SYMBOL} {balance.toLocaleString('en-US')}
                       </Text>
                     </View>
                   </View>
 
-                  {/* Dedicated Contact Details Row - Prevents overlap with Amount */}
-                  <View style={styles.contactDetailsRow}>
-                    <View style={styles.contactChip}>
-                      <Ionicons name="call-outline" size={12} color="#94A3B8" />
-                      <Text style={styles.contactChipText}>{customer.phoneNumber}</Text>
+                  {(customer.panVatNumber || customer.corporateEmail) && (
+                    <View style={[styles.contactDetailsRow, { borderTopColor: colors.border }]}>
+                      {customer.panVatNumber ? (
+                        <View style={[styles.panChip, { backgroundColor: colors.elevated, borderColor: colors.border }]}>
+                          <Text style={[styles.panChipText, { color: colors.textSecondary }]}>
+                            PAN: {customer.panVatNumber}
+                          </Text>
+                        </View>
+                      ) : null}
+                      {customer.corporateEmail ? (
+                        <View style={styles.contactChip}>
+                          <Ionicons name="mail-outline" size={13} color={colors.textMuted} />
+                          <Text style={[styles.contactChipText, { color: colors.textSecondary }]} numberOfLines={1}>
+                            {customer.corporateEmail}
+                          </Text>
+                        </View>
+                      ) : null}
                     </View>
-                    {customer.panVatNumber && (
-                      <View style={styles.panChip}>
-                        <Text style={styles.panChipText}>PAN: {customer.panVatNumber}</Text>
-                      </View>
-                    )}
-                    {customer.corporateEmail && (
-                      <View style={styles.contactChip}>
-                        <Ionicons name="mail-outline" size={12} color="#64748B" />
-                        <Text style={styles.contactChipText} numberOfLines={1}>
-                          {customer.corporateEmail}
-                        </Text>
-                      </View>
-                    )}
-                  </View>
+                  )}
 
-                  {/* Bottom Action Footer */}
-                  <View style={styles.cardFooter}>
-                    <TouchableOpacity
-                      style={styles.viewLedgerBtn}
-                      onPress={() => setSelectedCustomer(customer)}
-                      activeOpacity={0.7}
-                    >
-                      <Ionicons name="book-outline" size={14} color="#94A3B8" />
-                      <Text style={styles.viewLedgerText}>खाता हेर्नुहोस् (Ledger)</Text>
-                    </TouchableOpacity>
+                  <View style={[styles.cardFooter, { borderTopColor: colors.border }]}>
+                    <View style={styles.viewLedgerBtn}>
+                      <Ionicons name="document-text-outline" size={15} color={colors.textSecondary} />
+                      <Text style={[styles.viewLedgerText, { color: colors.textSecondary }]}>
+                        {t('viewStatement')}
+                      </Text>
+                    </View>
 
                     {hasDebt && (
                       <TouchableOpacity
-                        style={styles.remindBtn}
+                        style={[styles.remindBtn, { backgroundColor: colors.elevated, borderColor: colors.borderStrong }]}
                         onPress={() => handleSendReminder(customer)}
-                        activeOpacity={0.7}
+                        activeOpacity={0.75}
                       >
-                        <Ionicons name="logo-whatsapp" size={14} color="#25D366" />
-                        <Text style={styles.remindBtnText}>Remind</Text>
+                        <Ionicons name="share-outline" size={14} color={colors.text} />
+                        <Text style={[styles.remindBtnText, { color: colors.text }]}>{t('remind')}</Text>
                       </TouchableOpacity>
                     )}
                   </View>
-                </View>
+                </TouchableOpacity>
               );
             })
           ) : (
             <View style={styles.emptyState}>
-              <Ionicons name="people-outline" size={38} color="#24324D" />
-              <Text style={styles.emptyTitle}>कुनै पार्टी भेटिएन (No Parties)</Text>
-              <Text style={styles.emptySubtitle}>
-                Add your clients and suppliers to start tracking their Khata accounts.
-              </Text>
+              <Ionicons name="people-outline" size={40} color={colors.textMuted} />
+              <Text style={[styles.emptyTitle, { color: colors.text }]}>{t('noClientsFound')}</Text>
+              <Text style={[styles.emptySubtitle, { color: colors.textMuted }]}>{t('noClientsDesc')}</Text>
             </View>
           )}
         </View>
       </ScrollView>
 
-      {/* Party Khata Ledger Modal */}
       <PartyKhataModal
         visible={!!selectedCustomer}
         customer={selectedCustomer}
         onClose={() => setSelectedCustomer(null)}
       />
 
-      {/* Add Client / Party Modal */}
       <Modal
         visible={modalVisible}
         animationType="slide"
@@ -353,41 +334,41 @@ export default function CustomersScreen() {
         onRequestClose={() => setModalVisible(false)}
       >
         <KeyboardAvoidingView
-          style={styles.modalOverlay}
+          style={[styles.modalOverlay, { backgroundColor: colors.overlay }]}
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         >
-          <View style={styles.modalContent}>
+          <View style={[styles.modalContent, { backgroundColor: colors.surface, borderColor: colors.borderStrong }]}>
             <View style={styles.modalHeader}>
               <View>
-                <Text style={styles.modalTitle}>नयाँ पार्टी थप्नुहोस्</Text>
-                <Text style={styles.modalSubtitle}>Enrol Client or Supplier to Khata</Text>
+                <Text style={[styles.modalTitle, { color: colors.text }]}>{t('addNewClient')}</Text>
+                <Text style={[styles.modalSubtitle, { color: colors.textMuted }]}>{t('addClientSub')}</Text>
               </View>
               <TouchableOpacity
                 onPress={() => setModalVisible(false)}
                 style={styles.modalClose}
               >
-                <Ionicons name="close" size={20} color="#94A3B8" />
+                <Ionicons name="close" size={22} color={colors.textSecondary} />
               </TouchableOpacity>
             </View>
 
             <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
               <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>PARTY / CLIENT NAME *</Text>
+                <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>{t('clientNameReq')}</Text>
                 <TextInput
-                  style={styles.modalInput}
-                  placeholder="e.g. Annapurna Media Network Pvt. Ltd."
-                  placeholderTextColor="#475569"
+                  style={[styles.modalInput, { backgroundColor: colors.canvas, borderColor: colors.border, color: colors.text }]}
+                  placeholder="e.g. Himalayan Tech Pvt. Ltd."
+                  placeholderTextColor={colors.textMuted}
                   value={name}
                   onChangeText={setName}
                 />
               </View>
 
               <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>PRIMARY CONTACT NUMBER *</Text>
+                <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>{t('phoneReq')}</Text>
                 <TextInput
-                  style={styles.modalInput}
+                  style={[styles.modalInput, { backgroundColor: colors.canvas, borderColor: colors.border, color: colors.text }]}
                   placeholder="+977-98XXXXXXXX"
-                  placeholderTextColor="#475569"
+                  placeholderTextColor={colors.textMuted}
                   keyboardType="phone-pad"
                   value={phone}
                   onChangeText={setPhone}
@@ -395,11 +376,11 @@ export default function CustomersScreen() {
               </View>
 
               <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>CORPORATE EMAIL</Text>
+                <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>{t('emailAddress')}</Text>
                 <TextInput
-                  style={styles.modalInput}
-                  placeholder="accounts@client.com.np"
-                  placeholderTextColor="#475569"
+                  style={[styles.modalInput, { backgroundColor: colors.canvas, borderColor: colors.border, color: colors.text }]}
+                  placeholder="accounts@company.com"
+                  placeholderTextColor={colors.textMuted}
                   keyboardType="email-address"
                   autoCapitalize="none"
                   value={email}
@@ -408,11 +389,11 @@ export default function CustomersScreen() {
               </View>
 
               <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>PAN / VAT NUMBER</Text>
+                <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>{t('panVatNumber')}</Text>
                 <TextInput
-                  style={styles.modalInput}
-                  placeholder="9-Digit PAN/VAT Registration"
-                  placeholderTextColor="#475569"
+                  style={[styles.modalInput, { backgroundColor: colors.canvas, borderColor: colors.border, color: colors.text }]}
+                  placeholder="9-digit tax ID"
+                  placeholderTextColor={colors.textMuted}
                   keyboardType="numeric"
                   value={panVat}
                   onChangeText={setPanVat}
@@ -420,30 +401,25 @@ export default function CustomersScreen() {
               </View>
 
               <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>OFFICE / BILLING ADDRESS</Text>
+                <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>{t('billingAddress')}</Text>
                 <TextInput
-                  style={styles.modalInput}
+                  style={[styles.modalInput, { backgroundColor: colors.canvas, borderColor: colors.border, color: colors.text }]}
                   placeholder="e.g. Pulchowk, Lalitpur"
-                  placeholderTextColor="#475569"
+                  placeholderTextColor={colors.textMuted}
                   value={address}
                   onChangeText={setAddress}
                 />
               </View>
 
               <TouchableOpacity
-                style={styles.modalSubmitBtn}
+                style={[styles.modalSubmitBtn, { backgroundColor: colors.actionPrimary }, isSubmitting && { opacity: 0.7 }]}
                 onPress={handleCreateCustomer}
                 disabled={isSubmitting}
-                activeOpacity={0.8}
+                activeOpacity={0.85}
               >
-                <LinearGradient
-                  colors={['#10B981', '#059669']}
-                  style={styles.submitGradient}
-                >
-                  <Text style={styles.modalSubmitText}>
-                    {isSubmitting ? 'Enrolling...' : 'Save Party to Khata'}
-                  </Text>
-                </LinearGradient>
+                <Text style={[styles.modalSubmitText, { color: colors.actionPrimaryText }]}>
+                  {isSubmitting ? t('saving') : t('saveClient')}
+                </Text>
               </TouchableOpacity>
             </ScrollView>
           </View>
@@ -454,357 +430,201 @@ export default function CustomersScreen() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: Design.color.canvas,
-  },
-  container: {
-    flex: 1,
-  },
-  scrollContent: {
-    paddingBottom: 40,
-  },
+  safeArea: { flex: 1 },
+  container: { flex: 1 },
+  scrollContent: { paddingBottom: 40 },
   summaryContainer: {
     flexDirection: 'row',
-    backgroundColor: Design.color.surface,
-    marginHorizontal: 16,
-    marginVertical: 8,
+    marginHorizontal: 20,
+    marginVertical: 10,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: Design.color.border,
-    padding: 14,
+    padding: 18,
   },
   summaryBox: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 12,
   },
   summaryIconWrapGet: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
-    backgroundColor: 'rgba(16, 185, 129, 0.12)',
+    width: 38,
+    height: 38,
+    borderRadius: 10,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  summaryIconWrapGive: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
-    backgroundColor: 'rgba(148, 163, 184, 0.12)',
+  summaryIconWrapNeutral: {
+    width: 38,
+    height: 38,
+    borderRadius: 10,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  summaryLabel: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: '#64748B',
-  },
+  summaryLabel: { fontSize: 12, fontWeight: '600' },
   summaryAmountGet: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: '#10B981',
+    fontSize: 16,
+    fontWeight: '700',
     marginTop: 2,
+    fontVariant: ['tabular-nums'],
   },
-  summaryAmountGive: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: '#94A3B8',
+  summaryAmountNeutral: {
+    fontSize: 16,
+    fontWeight: '700',
     marginTop: 2,
+    fontVariant: ['tabular-nums'],
   },
-  summaryDivider: {
-    width: 1,
-    backgroundColor: '#1E293B',
-    marginHorizontal: 12,
-  },
+  summaryDivider: { width: 1, marginHorizontal: 14 },
   searchRow: {
     flexDirection: 'row',
-    marginHorizontal: 16,
-    marginVertical: 6,
-    gap: 8,
+    marginHorizontal: 20,
+    marginVertical: 8,
+    gap: 10,
   },
   searchContainer: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Design.color.surface,
     borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
     borderWidth: 1,
-    borderColor: Design.color.border,
   },
-  searchIcon: {
-    marginRight: 8,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 13,
-    color: '#F8FAFC',
-    padding: 0,
-  },
+  searchIcon: { marginRight: 10 },
+  searchInput: { flex: 1, fontSize: 14, padding: 0 },
   addBtn: {
-    width: 44,
-    height: 44,
+    width: 48,
+    height: 48,
     borderRadius: 12,
-    overflow: 'hidden',
-  },
-  addBtnGradient: {
-    flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
   },
   filterPillsRow: {
     flexDirection: 'row',
-    paddingHorizontal: 16,
-    gap: 8,
-    marginVertical: 6,
+    paddingHorizontal: 20,
+    gap: 10,
+    marginVertical: 8,
   },
   filterPill: {
-    backgroundColor: '#0F172A',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
+    flex: 1,
+    paddingVertical: 9,
+    alignItems: 'center',
+    borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#1E293B',
   },
-  filterPillActive: {
-    backgroundColor: '#1E293B',
-    borderColor: '#10B981',
-  },
-  filterPillText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#64748B',
-  },
-  filterPillTextActive: {
-    color: '#F8FAFC',
-    fontWeight: '700',
-  },
+  filterPillText: { fontSize: 13, fontWeight: '600' },
   customerList: {
-    paddingHorizontal: 16,
-    marginTop: 6,
-    gap: 10,
+    paddingHorizontal: 20,
+    marginTop: 8,
+    gap: 12,
   },
   customerCard: {
-    backgroundColor: Design.color.surface,
-    borderRadius: Design.radius.lg,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: Design.color.border,
-    padding: 14,
+    padding: 18,
   },
-  cardHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
+  cardHeader: { flexDirection: 'row', alignItems: 'center' },
   avatarBox: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: '#141D2F',
-    borderWidth: 1.5,
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    borderWidth: 1,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 12,
   },
-  avatarText: {
-    fontSize: 15,
-    fontWeight: '900',
-    color: '#F8FAFC',
-  },
-  infoCol: {
-    flex: 1,
-    justifyContent: 'center',
-    marginRight: 8,
-  },
-  nameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  customerName: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#F8FAFC',
-    flexShrink: 1,
-  },
-  inactiveBadge: {
-    backgroundColor: 'rgba(239, 68, 68, 0.15)',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
-  },
-  inactiveText: {
-    fontSize: 9,
-    color: '#EF4444',
-    fontWeight: '700',
-  },
+  avatarText: { fontSize: 15, fontWeight: '700' },
+  infoCol: { flex: 1, justifyContent: 'center', marginRight: 10 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  customerName: { fontSize: 15, fontWeight: '700', flexShrink: 1 },
+  contactInline: { fontSize: 13, marginTop: 2 },
+  inactiveBadge: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
+  inactiveText: { fontSize: 11, fontWeight: '600' },
   contactDetailsRow: {
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
-    gap: 8,
-    marginTop: 8,
-    paddingTop: 8,
+    gap: 10,
+    marginTop: 12,
+    paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(30, 41, 59, 0.5)',
   },
-  contactChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  contactChipText: {
-    fontSize: 11,
-    color: '#94A3B8',
-    fontWeight: '500',
-  },
+  contactChip: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  contactChipText: { fontSize: 12 },
   panChip: {
-    backgroundColor: 'rgba(30, 41, 59, 0.6)',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
     borderWidth: 1,
-    borderColor: 'rgba(51, 65, 85, 0.4)',
   },
-  panChipText: {
-    fontSize: 10,
-    color: '#94A3B8',
-    fontWeight: '600',
-  },
-  balanceCol: {
-    alignItems: 'flex-end',
-    flexShrink: 0,
-    minWidth: 80,
-  },
-  balanceAmount: {
-    fontSize: 10,
-    fontWeight: '700',
-  },
+  panChipText: { fontSize: 12, fontWeight: '600' },
+  balanceCol: { alignItems: 'flex-end', flexShrink: 0 },
+  balanceStatus: { fontSize: 12, fontWeight: '600' },
   balanceValue: {
-    fontSize: 14,
-    fontWeight: '800',
-    marginTop: 1,
+    fontSize: 15,
+    fontWeight: '700',
+    marginTop: 2,
+    fontVariant: ['tabular-nums'],
   },
   cardFooter: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginTop: 12,
-    paddingTop: 10,
+    marginTop: 14,
+    paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(255, 255, 255, 0.05)',
   },
-  viewLedgerBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  viewLedgerText: {
-    fontSize: 11,
-    color: '#94A3B8',
-    fontWeight: '600',
-  },
+  viewLedgerBtn: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  viewLedgerText: { fontSize: 13, fontWeight: '600' },
   remindBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(37, 211, 102, 0.1)',
     borderWidth: 1,
-    borderColor: 'rgba(37, 211, 102, 0.25)',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
     borderRadius: 8,
     gap: 5,
   },
-  remindBtnText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#25D366',
-  },
-  emptyState: {
-    alignItems: 'center',
-    padding: 32,
-    marginTop: 16,
-  },
-  emptyTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#94A3B8',
-    marginTop: 10,
-  },
+  remindBtnText: { fontSize: 12, fontWeight: '600' },
+  emptyState: { alignItems: 'center', padding: 36, marginTop: 12 },
+  emptyTitle: { fontSize: 16, fontWeight: '700', marginTop: 12 },
   emptySubtitle: {
-    fontSize: 12,
-    color: '#64748B',
+    fontSize: 13,
     textAlign: 'center',
-    marginTop: 4,
-    maxWidth: 260,
+    marginTop: 6,
+    maxWidth: 280,
+    lineHeight: 19,
   },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.75)',
-    justifyContent: 'center',
-    padding: 20,
-  },
+  modalOverlay: { flex: 1, justifyContent: 'center', padding: 20 },
   modalContent: {
-    backgroundColor: Design.color.surface,
-    borderRadius: Design.radius.xl,
+    borderRadius: 20,
     borderWidth: 1,
-    borderColor: Design.color.border,
-    padding: 20,
+    padding: 22,
     maxHeight: '90%',
   },
   modalHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
-    marginBottom: 16,
+    marginBottom: 18,
   },
-  modalTitle: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#F8FAFC',
-  },
-  modalSubtitle: {
-    fontSize: 11,
-    color: '#64748B',
-    marginTop: 2,
-  },
-  modalClose: {
-    padding: 4,
-  },
-  inputGroup: {
-    marginBottom: 12,
-  },
-  inputLabel: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: '#64748B',
-    marginBottom: 6,
-    letterSpacing: 0.5,
-  },
+  modalTitle: { fontSize: 18, fontWeight: '700' },
+  modalSubtitle: { fontSize: 13, marginTop: 2 },
+  modalClose: { padding: 4 },
+  inputGroup: { marginBottom: 14 },
+  inputLabel: { fontSize: 13, fontWeight: '600', marginBottom: 6 },
   modalInput: {
-    backgroundColor: Design.color.canvas,
-    borderRadius: 10,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: Design.color.border,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    color: '#F8FAFC',
-    fontSize: 13,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 15,
   },
   modalSubmitBtn: {
-    marginTop: 10,
+    marginTop: 12,
     borderRadius: 12,
-    overflow: 'hidden',
-  },
-  submitGradient: {
-    paddingVertical: 12,
+    paddingVertical: 15,
     alignItems: 'center',
   },
-  modalSubmitText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#FFFFFF',
-  },
+  modalSubmitText: { fontSize: 15, fontWeight: '700' },
 });

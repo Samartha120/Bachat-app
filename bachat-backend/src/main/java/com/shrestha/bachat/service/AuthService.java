@@ -27,6 +27,7 @@ import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
+@SuppressWarnings("null")
 public class AuthService {
 
     private static final Logger log = LoggerFactory.getLogger(AuthService.class);
@@ -395,6 +396,7 @@ public class AuthService {
         return buildAuthResponse(user, token, refreshToken);
     }
 
+    @Transactional(readOnly = true)
     public AuthResponse getCurrentUserResponse(String username) {
         String cleanUsername = username != null ? username.trim().toLowerCase() : "";
         User user = userRepository.findByUsernameIgnoreCase(cleanUsername)

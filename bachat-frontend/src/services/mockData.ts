@@ -1,3 +1,5 @@
+import { getLocalDateYmd, getOffsetLocalDateYmd } from '@/utils/dateTime';
+
 /**
  * Initial Enterprise Seed Dataset for Bachat (Shrestha Services)
  */
@@ -46,12 +48,8 @@ export interface AuditLogModel {
   details: string;
 }
 
-const getTodayDate = () => new Date().toISOString().split('T')[0];
-const getOffsetDate = (offsetDays: number) => {
-  const d = new Date();
-  d.setDate(d.getDate() + offsetDays);
-  return d.toISOString().split('T')[0];
-};
+const getTodayDate = () => getLocalDateYmd();
+const getOffsetDate = (offsetDays: number) => getOffsetLocalDateYmd(offsetDays);
 
 export const INITIAL_CUSTOMERS: CustomerModel[] = [
   {

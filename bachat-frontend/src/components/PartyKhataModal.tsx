@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Modal,
   View,
@@ -8,13 +8,13 @@ import {
   ScrollView,
   Share,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { CustomerModel, TransactionModel } from '@/services/mockData';
+import { CustomerModel } from '@/services/mockData';
 import { useLedger } from '@/context/LedgerContext';
-import { Palette } from '@/constants/Colors';
 import { CONFIG } from '@/constants/Config';
 import { TransactionRow } from './TransactionRow';
-import { Design } from '@/constants/Design';
+import { usePreferences } from '@/context/PreferencesContext';
 
 interface PartyKhataModalProps {
   visible: boolean;
@@ -28,58 +28,66 @@ export const PartyKhataModal: React.FC<PartyKhataModalProps> = ({
   onClose,
 }) => {
   const { transactions } = useLedger();
+  const { colors, t } = usePreferences();
   const [filterType, setFilterType] = useState<'ALL' | 'INCOME' | 'EXPENSE'>('ALL');
+
+  useEffect(() => {
+    setFilterType('ALL');
+  }, [customer?.id, visible]);
 
   if (!customer) return null;
 
-  // Filter all transactions belonging to this customer
   const partyTransactions = transactions.filter(t => t.customerId === customer.id);
 
-  const displayedTx = partyTransactions.filter(t => {
+  const displayedTx = partyTransactions.filter(tx => {
     if (filterType === 'ALL') return true;
-    return t.type === filterType;
+    return tx.type === filterType;
   });
 
   const totalInvoiced = partyTransactions
-    .filter(t => t.type === 'INCOME')
-    .reduce((acc, t) => acc + t.amount, 0);
+    .filter(tx => tx.type === 'INCOME')
+    .reduce((acc, tx) => acc + Number(tx.amount || 0), 0);
 
   const totalSettled = partyTransactions
-    .filter(t => t.type === 'INCOME' && t.status === 'PAID')
-    .reduce((acc, t) => acc + t.amount, 0);
+    .filter(tx => tx.type === 'INCOME' && tx.status === 'PAID')
+    .reduce((acc, tx) => acc + Number(tx.amount || 0), 0);
 
-  const balanceDue = customer.outstandingBalance || 0;
+  const computedDue = partyTransactions
+    .filter(tx => tx.type === 'INCOME' && (tx.status === 'PENDING' || tx.status === 'OVERDUE'))
+    .reduce((acc, tx) => acc + Number(tx.amount || 0), 0);
+
+  const balanceDue = partyTransactions.length > 0 ? computedDue : Number(customer.outstandingBalance || 0);
 
   const handleShareStatement = async () => {
     try {
       const txLines = partyTransactions
         .map(
-          t =>
-            `• ${t.transactionDate}: ${t.category} -> ${CONFIG.CURRENCY_SYMBOL} ${t.amount.toLocaleString('en-IN')} [${t.status}]`
+          tx =>
+            `• ${tx.transactionDate}: ${tx.category} — ${CONFIG.CURRENCY_SYMBOL} ${Number(tx.amount || 0).toLocaleString('en-US')} [${tx.status}]`
         )
         .join('\n');
 
       const message =
-        `📋 *KHATA STATEMENT - SHRESTHA SERVICES*\n` +
-        `━━━━━━━━━━━━━━━━━━━━\n` +
-        `*Party:* ${customer.name}\n` +
-        `*Contact:* ${customer.phoneNumber}\n` +
-        (customer.panVatNumber ? `*PAN/VAT:* ${customer.panVatNumber}\n` : '') +
-        `━━━━━━━━━━━━━━━━━━━━\n` +
-        `*Total Billed:* ${CONFIG.CURRENCY_SYMBOL} ${totalInvoiced.toLocaleString('en-IN')}\n` +
-        `*Total Received:* ${CONFIG.CURRENCY_SYMBOL} ${totalSettled.toLocaleString('en-IN')}\n` +
-        `*Net Balance Due (लिनुपर्ने):* ${CONFIG.CURRENCY_SYMBOL} ${balanceDue.toLocaleString('en-IN')}\n` +
-        `━━━━━━━━━━━━━━━━━━━━\n` +
-        `*Transaction History:*\n${txLines || 'No entries recorded'}\n\n` +
-        `*Payment Coordinates:*\n` +
+        `CLIENT STATEMENT — SHRESTHA SERVICES\n` +
+        `----------------------------------------\n` +
+        `Client: ${customer.name}\n` +
+        `Phone: ${customer.phoneNumber}\n` +
+        (customer.panVatNumber ? `PAN/VAT: ${customer.panVatNumber}\n` : '') +
+        `----------------------------------------\n` +
+        `Total Billed: ${CONFIG.CURRENCY_SYMBOL} ${totalInvoiced.toLocaleString('en-US')}\n` +
+        `Total Received: ${CONFIG.CURRENCY_SYMBOL} ${totalSettled.toLocaleString('en-US')}\n` +
+        `Net Balance Due: ${CONFIG.CURRENCY_SYMBOL} ${balanceDue.toLocaleString('en-US')}\n` +
+        `----------------------------------------\n` +
+        `Transactions:\n${txLines || 'No entries recorded'}\n\n` +
+        `Corporate Bank Details:\n` +
         `• Bank: ${CONFIG.PAYMENT_INFO.BANK_NAME}\n` +
-        `• A/C: ${CONFIG.PAYMENT_INFO.ACCOUNT_NUMBER} (${CONFIG.PAYMENT_INFO.ACCOUNT_NAME})\n` +
+        `• Account: ${CONFIG.PAYMENT_INFO.ACCOUNT_NUMBER} (${CONFIG.PAYMENT_INFO.ACCOUNT_NAME})\n` +
         `• eSewa / Khalti: ${CONFIG.PAYMENT_INFO.ESEWA_ID}\n\n` +
-        `_Generated via Bachat Khata Engine_`;
+        `Shrestha Services Accounts Desk`;
 
       await Share.share({
         message,
-        title: `Khata Statement - ${customer.name}`,
+        title: `Client Statement - ${customer.name}`,
       });
     } catch (e) {
       console.warn('Share statement failed:', e);
@@ -93,131 +101,138 @@ export const PartyKhataModal: React.FC<PartyKhataModalProps> = ({
       transparent={false}
       onRequestClose={onClose}
     >
-      <View style={styles.container}>
-        {/* Header */}
-        <View style={styles.header}>
+      <SafeAreaView style={[styles.container, { backgroundColor: colors.canvas }]} edges={['top', 'bottom']}>
+        <View style={[styles.header, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
           <TouchableOpacity
-            style={styles.backButton}
+            style={[styles.backButton, { backgroundColor: colors.elevated, borderColor: colors.border }]}
             onPress={onClose}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           >
-            <Ionicons name="arrow-back" size={22} color="#FFFFFF" />
+            <Ionicons name="arrow-back" size={20} color={colors.text} />
           </TouchableOpacity>
 
           <View style={styles.headerCenter}>
-            <Text style={styles.headerCompany}>{customer.name}</Text>
-            <Text style={styles.headerSubtitle}>खाता विवरण (Party Ledger)</Text>
+            <Text style={[styles.headerCompany, { color: colors.text }]} numberOfLines={1}>
+              {customer.name}
+            </Text>
+            <Text style={[styles.headerSubtitle, { color: colors.textMuted }]}>
+              {t('clientStatement')}
+            </Text>
           </View>
 
           <TouchableOpacity
-            style={styles.shareHeaderBtn}
+            style={[styles.shareHeaderBtn, { backgroundColor: colors.elevated, borderColor: colors.border }]}
             onPress={handleShareStatement}
             activeOpacity={0.8}
           >
-            <Ionicons name="share-social-outline" size={18} color="#10B981" />
+            <Ionicons name="share-outline" size={20} color={colors.text} />
           </TouchableOpacity>
         </View>
 
         <ScrollView style={styles.scrollArea} contentContainerStyle={styles.scrollContent}>
-          {/* Party Hero Card */}
-          <View style={styles.heroCard}>
+          <View style={[styles.heroCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <View style={styles.heroTop}>
-              <View style={styles.avatar}>
-                <Text style={styles.avatarText}>
+              <View style={[styles.avatar, { backgroundColor: colors.elevated, borderColor: colors.borderStrong }]}>
+                <Text style={[styles.avatarText, { color: colors.text }]}>
                   {customer.name.slice(0, 2).toUpperCase()}
                 </Text>
               </View>
               <View style={styles.heroInfo}>
-                <Text style={styles.clientName}>{customer.name}</Text>
-                <Text style={styles.clientContact}>{customer.phoneNumber}</Text>
-                {customer.corporateEmail && (
-                  <Text style={styles.clientEmail}>{customer.corporateEmail}</Text>
-                )}
-                {customer.panVatNumber && (
-                  <Text style={styles.clientPan}>PAN/VAT: {customer.panVatNumber}</Text>
-                )}
+                <Text style={[styles.clientName, { color: colors.text }]}>{customer.name}</Text>
+                <Text style={[styles.clientContact, { color: colors.textSecondary }]}>
+                  {customer.phoneNumber}
+                </Text>
+                {customer.corporateEmail ? (
+                  <Text style={[styles.clientEmail, { color: colors.textMuted }]}>
+                    {customer.corporateEmail}
+                  </Text>
+                ) : null}
+                {customer.panVatNumber ? (
+                  <Text style={[styles.clientPan, { color: colors.textSecondary }]}>
+                    PAN / VAT: {customer.panVatNumber}
+                  </Text>
+                ) : null}
               </View>
             </View>
 
-            <View style={styles.heroDivider} />
+            <View style={[styles.heroDivider, { backgroundColor: colors.border }]} />
 
             <View style={styles.balanceGrid}>
               <View style={styles.balanceCol}>
-                <Text style={styles.balanceLabel}>कुल बचत रकम (Total Billed)</Text>
-                <Text style={styles.balanceValue}>
-                  {CONFIG.CURRENCY_SYMBOL} {totalInvoiced.toLocaleString('en-IN')}
+                <Text style={[styles.balanceLabel, { color: colors.textMuted }]}>{t('totalBilled')}</Text>
+                <Text style={[styles.balanceValue, { color: colors.text }]} numberOfLines={1} adjustsFontSizeToFit>
+                  {CONFIG.CURRENCY_SYMBOL} {totalInvoiced.toLocaleString('en-US')}
                 </Text>
               </View>
 
               <View style={styles.balanceCol}>
-                <Text style={styles.balanceLabel}>रकम आयो (Received)</Text>
-                <Text style={[styles.balanceValue, { color: Palette.emerald }]}>
-                  {CONFIG.CURRENCY_SYMBOL} {totalSettled.toLocaleString('en-IN')}
+                <Text style={[styles.balanceLabel, { color: colors.textMuted }]}>{t('received')}</Text>
+                <Text style={[styles.balanceValue, { color: colors.success }]} numberOfLines={1} adjustsFontSizeToFit>
+                  {CONFIG.CURRENCY_SYMBOL} {totalSettled.toLocaleString('en-US')}
                 </Text>
               </View>
 
               <View style={styles.balanceCol}>
-                <Text style={styles.balanceLabel}>लिनुपर्ने बाँकी (Net Due)</Text>
+                <Text style={[styles.balanceLabel, { color: colors.textMuted }]}>{t('balanceDue')}</Text>
                 <Text
                   style={[
                     styles.balanceValue,
-                    { color: balanceDue > 0 ? '#F43F5E' : Palette.emerald },
+                    { color: balanceDue > 0 ? colors.error : colors.success },
                   ]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
                 >
-                  {CONFIG.CURRENCY_SYMBOL} {balanceDue.toLocaleString('en-IN')}
+                  {CONFIG.CURRENCY_SYMBOL} {balanceDue.toLocaleString('en-US')}
                 </Text>
               </View>
             </View>
           </View>
 
-          {/* Quick Statement Share Button */}
           <TouchableOpacity
-            style={styles.sendStatementBtn}
+            style={[styles.sendStatementBtn, { backgroundColor: colors.surface, borderColor: colors.borderStrong }]}
             onPress={handleShareStatement}
             activeOpacity={0.8}
           >
-            <Ionicons name="logo-whatsapp" size={18} color="#25D366" />
-            <Text style={styles.sendStatementText}>
-              Send WhatsApp Statement & Bank Details
+            <Ionicons name="document-text-outline" size={18} color={colors.text} />
+            <Text style={[styles.sendStatementText, { color: colors.text }]}>
+              {t('sendStatementBtn')}
             </Text>
           </TouchableOpacity>
 
-          {/* Filter Pills */}
           <View style={styles.filterSection}>
-            <Text style={styles.txListTitle}>
-              लेनदेन इतिहास ({partyTransactions.length} Transactions)
+            <Text style={[styles.txListTitle, { color: colors.text }]}>
+              {t('transactionsLabel')} ({partyTransactions.length})
             </Text>
-            <View style={styles.filterPills}>
+            <View style={[styles.filterPills, { backgroundColor: colors.surface, borderColor: colors.border }]}>
               {(['ALL', 'INCOME', 'EXPENSE'] as const).map(f => (
                 <TouchableOpacity
                   key={f}
-                  style={[styles.pill, filterType === f && styles.pillActive]}
+                  style={[styles.pill, filterType === f && { backgroundColor: colors.elevated }]}
                   onPress={() => setFilterType(f)}
                 >
                   <Text
                     style={[
                       styles.pillText,
-                      filterType === f && styles.pillTextActive,
+                      { color: filterType === f ? colors.text : colors.textMuted },
                     ]}
                   >
-                    {f === 'ALL' ? 'All' : f === 'INCOME' ? 'Inflow (+)' : 'Outflow (-)'}
+                    {f === 'ALL' ? t('filterAll') : f === 'INCOME' ? t('filterIncome') : t('filterExpense')}
                   </Text>
                 </TouchableOpacity>
               ))}
             </View>
           </View>
 
-          {/* Transactions List */}
           {displayedTx.length > 0 ? (
             displayedTx.map(tx => <TransactionRow key={tx.id} transaction={tx} />)
           ) : (
             <View style={styles.emptyWrap}>
-              <Ionicons name="receipt-outline" size={32} color="#334155" />
-              <Text style={styles.emptyText}>कुनै बचत प्रविष्टि भेटिएन (No Entries)</Text>
+              <Ionicons name="receipt-outline" size={34} color={colors.textMuted} />
+              <Text style={[styles.emptyText, { color: colors.textMuted }]}>{t('noClientTx')}</Text>
             </View>
           )}
         </ScrollView>
-      </View>
+      </SafeAreaView>
     </Modal>
   );
 };
@@ -225,49 +240,44 @@ export const PartyKhataModal: React.FC<PartyKhataModalProps> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: Design.color.canvas,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingTop: 50,
+    paddingHorizontal: 20,
+    paddingTop: 14,
     paddingBottom: 14,
-    backgroundColor: Design.color.surface,
     borderBottomWidth: 1,
-    borderBottomColor: Design.color.border,
   },
   backButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: Design.color.elevated,
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    borderWidth: 1,
     justifyContent: 'center',
     alignItems: 'center',
   },
   headerCenter: {
     alignItems: 'center',
     flex: 1,
-    marginHorizontal: 10,
+    marginHorizontal: 12,
   },
   headerCompany: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: '#F8FAFC',
+    fontSize: 16,
+    fontWeight: '700',
     textAlign: 'center',
   },
   headerSubtitle: {
-    fontSize: 11,
-    color: '#10B981',
-    fontWeight: '600',
+    fontSize: 12,
+    fontWeight: '500',
     marginTop: 2,
   },
   shareHeaderBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: Design.color.primaryWash,
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    borderWidth: 1,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -278,141 +288,122 @@ const styles = StyleSheet.create({
     paddingBottom: 40,
   },
   heroCard: {
-    backgroundColor: Design.color.surface,
-    borderRadius: Design.radius.xl,
-    margin: 16,
-    padding: 16,
+    borderRadius: 16,
+    marginHorizontal: 20,
+    marginTop: 18,
+    marginBottom: 14,
+    padding: 20,
     borderWidth: 1,
-    borderColor: Design.color.border,
   },
   heroTop: {
     flexDirection: 'row',
-    gap: 12,
+    gap: 14,
   },
   avatar: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-    backgroundColor: '#1E293B',
-    borderWidth: 1.5,
-    borderColor: '#10B981',
+    width: 48,
+    height: 48,
+    borderRadius: 12,
+    borderWidth: 1,
     justifyContent: 'center',
     alignItems: 'center',
   },
   avatarText: {
     fontSize: 16,
-    fontWeight: '900',
-    color: '#10B981',
+    fontWeight: '700',
   },
   heroInfo: {
     flex: 1,
     justifyContent: 'center',
   },
   clientName: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: '#F8FAFC',
+    fontSize: 16,
+    fontWeight: '700',
   },
   clientContact: {
-    fontSize: 12,
-    color: '#94A3B8',
-    marginTop: 2,
+    fontSize: 13,
+    marginTop: 3,
   },
   clientEmail: {
-    fontSize: 11,
-    color: '#64748B',
+    fontSize: 12,
+    marginTop: 1,
   },
   clientPan: {
-    fontSize: 10,
-    color: '#10B981',
-    fontWeight: '700',
-    marginTop: 2,
+    fontSize: 12,
+    fontWeight: '600',
+    marginTop: 3,
   },
   heroDivider: {
     height: 1,
-    backgroundColor: '#1E293B',
-    marginVertical: 14,
+    marginVertical: 16,
   },
   balanceGrid: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    gap: 12,
   },
   balanceCol: {
     flex: 1,
   },
   balanceLabel: {
-    fontSize: 9,
-    fontWeight: '700',
-    color: '#64748B',
+    fontSize: 12,
+    fontWeight: '600',
     marginBottom: 4,
   },
   balanceValue: {
-    fontSize: 13,
-    fontWeight: '900',
-    color: '#F8FAFC',
+    fontSize: 15,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
   },
   sendStatementBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(37, 211, 102, 0.1)',
     borderWidth: 1,
-    borderColor: 'rgba(37, 211, 102, 0.25)',
     borderRadius: 12,
-    marginHorizontal: 16,
-    paddingVertical: 12,
+    marginHorizontal: 20,
+    paddingVertical: 14,
     gap: 8,
-    marginBottom: 16,
+    marginBottom: 18,
   },
   sendStatementText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#25D366',
+    fontSize: 14,
+    fontWeight: '600',
   },
   filterSection: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginHorizontal: 16,
-    marginBottom: 10,
+    marginHorizontal: 20,
+    marginBottom: 12,
+    gap: 10,
   },
   txListTitle: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: '#F8FAFC',
+    fontSize: 16,
+    fontWeight: '700',
   },
   filterPills: {
     flexDirection: 'row',
-    backgroundColor: '#0F172A',
-    borderRadius: 8,
-    padding: 2,
+    borderRadius: 10,
+    padding: 3,
     borderWidth: 1,
-    borderColor: '#1E293B',
   },
   pill: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
-  },
-  pillActive: {
-    backgroundColor: '#1E293B',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 7,
   },
   pillText: {
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '600',
-    color: '#64748B',
-  },
-  pillTextActive: {
-    color: '#F8FAFC',
-    fontWeight: '700',
   },
   emptyWrap: {
     alignItems: 'center',
-    padding: 30,
+    padding: 36,
   },
   emptyText: {
-    fontSize: 12,
-    color: '#64748B',
-    marginTop: 8,
+    fontSize: 14,
+    marginTop: 10,
+    textAlign: 'center',
   },
 });
