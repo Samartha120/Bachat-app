@@ -32,7 +32,38 @@ public class DataInitializer implements CommandLineRunner {
     @Override
     @SuppressWarnings("null")
     public void run(String... args) {
-        if (userRepository.count() > 0) {
+        // Ensure the Super Admin account always exists with secure PIN
+        userRepository.findByUsernameIgnoreCase("samartha.shrestha@gmail.com").ifPresentOrElse(
+                user -> {
+                    if (user.getSecurityPin() == null) {
+                        user.setSecurityPin(passwordEncoder.encode("1234"));
+                        userRepository.save(user);
+                        log.info("Updated samartha.shrestha@gmail.com with default security PIN 1234");
+                    }
+                },
+                () -> {
+                    User samartha = User.builder()
+                            .username("samartha.shrestha@gmail.com")
+                            .password(passwordEncoder.encode("Sam2005@"))
+                            .securityPin(passwordEncoder.encode("1234"))
+                            .fullName("Samartha Shrestha (Admin)")
+                            .role(Role.ROLE_OFFICE_ADMIN)
+                            .enabled(true)
+                            .build();
+                    userRepository.save(samartha);
+                    log.info("Initialized super-admin account: samartha.shrestha@gmail.com with PIN 1234");
+                }
+        );
+
+        // Ensure all existing users have a security PIN configured
+        userRepository.findAll().forEach(u -> {
+            if (u.getSecurityPin() == null) {
+                u.setSecurityPin(passwordEncoder.encode("1234"));
+                userRepository.save(u);
+            }
+        });
+
+        if (customerRepository.count() > 0) {
             return;
         }
 
@@ -42,6 +73,7 @@ public class DataInitializer implements CommandLineRunner {
         User admin = User.builder()
                 .username("admin@shrestha.com")
                 .password(passwordEncoder.encode("Admin@123"))
+                .securityPin(passwordEncoder.encode("1234"))
                 .fullName("Rajesh Shrestha (Admin)")
                 .role(Role.ROLE_OFFICE_ADMIN)
                 .enabled(true)
@@ -50,6 +82,7 @@ public class DataInitializer implements CommandLineRunner {
         User staff = User.builder()
                 .username("staff@shrestha.com")
                 .password(passwordEncoder.encode("Staff@123"))
+                .securityPin(passwordEncoder.encode("1234"))
                 .fullName("Sunita Shrestha (Staff)")
                 .role(Role.ROLE_STAFF_USER)
                 .enabled(true)
@@ -231,6 +264,7 @@ public class DataInitializer implements CommandLineRunner {
 
         auditLogRepository.saveAll(List.of(a1, a2));
 
-        log.info("Bachat Financial Core initialized successfully. Default credentials: admin@shrestha.com / Admin@123, staff@shrestha.com / Staff@123");
+        log.info("Bachat Financial Core initialized successfully. {} users and {} clients seeded.",
+                userRepository.count(), customerRepository.count());
     }
 }

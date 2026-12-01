@@ -9,6 +9,8 @@ import {
   Alert,
   Modal,
   Share,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -21,6 +23,7 @@ import { Palette } from '@/constants/Colors';
 import { CustomerModel } from '@/services/mockData';
 import { CONFIG } from '@/constants/Config';
 import { PartyKhataModal } from '@/components/PartyKhataModal';
+import { Design } from '@/constants/Design';
 
 export default function CustomersScreen() {
   const { customers, addCustomer, toggleCustomerActive } = useLedger();
@@ -126,7 +129,7 @@ export default function CustomersScreen() {
         {/* Header */}
         <HeaderBranding subtitle="पार्टी हिसाब-किताब (Khata Parties)" />
 
-        {/* Karobar Party Balance Summary */}
+        {/* Bachat Party Balance Summary */}
         <View style={styles.summaryContainer}>
           <View style={styles.summaryBox}>
             <View style={styles.summaryIconWrapGet}>
@@ -225,11 +228,9 @@ export default function CustomersScreen() {
               const hasDebt = balance > 0;
 
               return (
-                <TouchableOpacity
+                <View
                   key={customer.id}
                   style={styles.customerCard}
-                  onPress={() => setSelectedCustomer(customer)}
-                  activeOpacity={0.7}
                 >
                   <View style={styles.cardHeader}>
                     {/* Avatar Initials */}
@@ -256,17 +257,6 @@ export default function CustomersScreen() {
                           </View>
                         )}
                       </View>
-
-                      <View style={styles.contactRow}>
-                        <Ionicons name="call-outline" size={12} color="#64748B" />
-                        <Text style={styles.contactText}>{customer.phoneNumber}</Text>
-                        {customer.panVatNumber && (
-                          <>
-                            <Text style={styles.dot}>•</Text>
-                            <Text style={styles.panText}>PAN: {customer.panVatNumber}</Text>
-                          </>
-                        )}
-                      </View>
                     </View>
 
                     {/* Outstanding Balance */}
@@ -288,6 +278,27 @@ export default function CustomersScreen() {
                         {CONFIG.CURRENCY_SYMBOL} {balance.toLocaleString('en-IN')}
                       </Text>
                     </View>
+                  </View>
+
+                  {/* Dedicated Contact Details Row - Prevents overlap with Amount */}
+                  <View style={styles.contactDetailsRow}>
+                    <View style={styles.contactChip}>
+                      <Ionicons name="call-outline" size={12} color="#94A3B8" />
+                      <Text style={styles.contactChipText}>{customer.phoneNumber}</Text>
+                    </View>
+                    {customer.panVatNumber && (
+                      <View style={styles.panChip}>
+                        <Text style={styles.panChipText}>PAN: {customer.panVatNumber}</Text>
+                      </View>
+                    )}
+                    {customer.corporateEmail && (
+                      <View style={styles.contactChip}>
+                        <Ionicons name="mail-outline" size={12} color="#64748B" />
+                        <Text style={styles.contactChipText} numberOfLines={1}>
+                          {customer.corporateEmail}
+                        </Text>
+                      </View>
+                    )}
                   </View>
 
                   {/* Bottom Action Footer */}
@@ -312,7 +323,7 @@ export default function CustomersScreen() {
                       </TouchableOpacity>
                     )}
                   </View>
-                </TouchableOpacity>
+                </View>
               );
             })
           ) : (
@@ -341,7 +352,10 @@ export default function CustomersScreen() {
         transparent
         onRequestClose={() => setModalVisible(false)}
       >
-        <View style={styles.modalOverlay}>
+        <KeyboardAvoidingView
+          style={styles.modalOverlay}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
               <View>
@@ -356,7 +370,7 @@ export default function CustomersScreen() {
               </TouchableOpacity>
             </View>
 
-            <ScrollView showsVerticalScrollIndicator={false}>
+            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
               <View style={styles.inputGroup}>
                 <Text style={styles.inputLabel}>PARTY / CLIENT NAME *</Text>
                 <TextInput
@@ -433,7 +447,7 @@ export default function CustomersScreen() {
               </TouchableOpacity>
             </ScrollView>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </SafeAreaView>
   );
@@ -442,7 +456,7 @@ export default function CustomersScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#06090F',
+    backgroundColor: Design.color.canvas,
   },
   container: {
     flex: 1,
@@ -452,12 +466,12 @@ const styles = StyleSheet.create({
   },
   summaryContainer: {
     flexDirection: 'row',
-    backgroundColor: '#0D1322',
+    backgroundColor: Design.color.surface,
     marginHorizontal: 16,
     marginVertical: 8,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#1E293B',
+    borderColor: Design.color.border,
     padding: 14,
   },
   summaryBox: {
@@ -514,12 +528,12 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0D1322',
+    backgroundColor: Design.color.surface,
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 9,
     borderWidth: 1,
-    borderColor: '#1E293B',
+    borderColor: Design.color.border,
   },
   searchIcon: {
     marginRight: 8,
@@ -574,10 +588,10 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   customerCard: {
-    backgroundColor: '#0D1322',
-    borderRadius: 16,
+    backgroundColor: Design.color.surface,
+    borderRadius: Design.radius.lg,
     borderWidth: 1,
-    borderColor: '#1E293B',
+    borderColor: Design.color.border,
     padding: 14,
   },
   cardHeader: {
@@ -601,6 +615,8 @@ const styles = StyleSheet.create({
   },
   infoCol: {
     flex: 1,
+    justifyContent: 'center',
+    marginRight: 8,
   },
   nameRow: {
     flexDirection: 'row',
@@ -611,7 +627,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
     color: '#F8FAFC',
-    maxWidth: 160,
+    flexShrink: 1,
   },
   inactiveBadge: {
     backgroundColor: 'rgba(239, 68, 68, 0.15)',
@@ -624,27 +640,43 @@ const styles = StyleSheet.create({
     color: '#EF4444',
     fontWeight: '700',
   },
-  contactRow: {
+  contactDetailsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 3,
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 8,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(30, 41, 59, 0.5)',
+  },
+  contactChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 4,
   },
-  contactText: {
+  contactChipText: {
     fontSize: 11,
-    color: '#64748B',
+    color: '#94A3B8',
+    fontWeight: '500',
   },
-  dot: {
-    color: '#334155',
-    fontSize: 10,
+  panChip: {
+    backgroundColor: 'rgba(30, 41, 59, 0.6)',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: 'rgba(51, 65, 85, 0.4)',
   },
-  panText: {
+  panChipText: {
     fontSize: 10,
     color: '#94A3B8',
     fontWeight: '600',
   },
   balanceCol: {
     alignItems: 'flex-end',
+    flexShrink: 0,
+    minWidth: 80,
   },
   balanceAmount: {
     fontSize: 10,
@@ -715,10 +747,10 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   modalContent: {
-    backgroundColor: '#0C121E',
-    borderRadius: 20,
+    backgroundColor: Design.color.surface,
+    borderRadius: Design.radius.xl,
     borderWidth: 1,
-    borderColor: '#1E293B',
+    borderColor: Design.color.border,
     padding: 20,
     maxHeight: '90%',
   },
@@ -752,10 +784,10 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   modalInput: {
-    backgroundColor: '#0F172A',
+    backgroundColor: Design.color.canvas,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#1E293B',
+    borderColor: Design.color.border,
     paddingHorizontal: 12,
     paddingVertical: 9,
     color: '#F8FAFC',

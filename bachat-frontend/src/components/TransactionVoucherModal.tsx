@@ -15,6 +15,7 @@ import { CONFIG } from '@/constants/Config';
 import { StatusBadge } from './StatusBadge';
 import { useAuth } from '@/context/AuthContext';
 import { useLedger } from '@/context/LedgerContext';
+import { Design } from '@/constants/Design';
 
 interface TransactionVoucherModalProps {
   visible: boolean;
@@ -37,7 +38,7 @@ export const TransactionVoucherModal: React.FC<TransactionVoucherModalProps> = (
   const handleShareReceipt = async () => {
     try {
       const message =
-        `📄 *SHRESTHA SERVICES - PAYMENT VOUCHER*\n` +
+        `📄 *SHRESTHA SERVICES - OFFICIAL BACHAT VOUCHER*\n` +
         `━━━━━━━━━━━━━━━━━━━━\n` +
         `• *Voucher Ref:* ${transaction.paymentReference || 'TX-' + transaction.id}\n` +
         `• *Date:* ${transaction.transactionDate}\n` +
@@ -109,7 +110,7 @@ export const TransactionVoucherModal: React.FC<TransactionVoucherModalProps> = (
           <View style={styles.sheetHeader}>
             <View>
               <Text style={styles.brandTitle}>SHRESTHA SERVICES</Text>
-              <Text style={styles.voucherSubtitle}>Official Karobar Voucher</Text>
+              <Text style={styles.voucherSubtitle}>Official Bachat Voucher</Text>
             </View>
             <TouchableOpacity
               style={styles.closeBtn}
@@ -237,7 +238,7 @@ export const TransactionVoucherModal: React.FC<TransactionVoucherModalProps> = (
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.75)',
+    backgroundColor: Design.color.overlay,
     justifyContent: 'center',
     alignItems: 'center',
     padding: 20,
@@ -245,10 +246,10 @@ const styles = StyleSheet.create({
   sheetContainer: {
     width: '100%',
     maxWidth: 380,
-    backgroundColor: '#0C121E',
-    borderRadius: 20,
+    backgroundColor: Design.color.surface,
+    borderRadius: Design.radius.xl,
     borderWidth: 1,
-    borderColor: '#1E293B',
+    borderColor: Design.color.border,
     padding: 20,
     shadowColor: '#000',
     shadowOpacity: 0.5,
@@ -264,7 +265,7 @@ const styles = StyleSheet.create({
   brandTitle: {
     fontSize: 10,
     fontWeight: '800',
-    color: '#10B981',
+    color: Design.color.primaryBright,
     letterSpacing: 1.5,
   },
   voucherSubtitle: {
@@ -277,7 +278,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: '#1E293B',
+    backgroundColor: Design.color.elevated,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -303,10 +304,10 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   detailsList: {
-    backgroundColor: '#0F172A',
+    backgroundColor: Design.color.canvas,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#1E293B',
+    borderColor: Design.color.border,
     paddingHorizontal: 14,
     paddingVertical: 6,
     marginBottom: 16,

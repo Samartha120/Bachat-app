@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Palette } from '@/constants/Colors';
 import { useAuth } from '@/context/AuthContext';
 import { LinearGradient } from 'expo-linear-gradient';
+import { Design } from '@/constants/Design';
 
 interface HeaderBrandingProps {
   subtitle?: string;
@@ -21,7 +22,7 @@ export const HeaderBranding: React.FC<HeaderBrandingProps> = ({
       <View style={styles.titleRow}>
         <View style={styles.brandGroup}>
           <LinearGradient
-            colors={['#10B981', '#047857']}
+            colors={[Design.color.primaryBright, Design.color.primary]}
             style={styles.logoBadge}
           >
             <Ionicons name="wallet" size={17} color="#FFFFFF" />
@@ -29,8 +30,8 @@ export const HeaderBranding: React.FC<HeaderBrandingProps> = ({
           <View>
             <View style={styles.nameRow}>
               <Text style={styles.brandTitle}>Bachat</Text>
-              <Text style={styles.brandSeparator}>•</Text>
-              <Text style={styles.companyName}>Shrestha Services</Text>
+              <Text style={styles.brandSeparator}>/</Text>
+              <Text style={styles.companyName}>SHRESTHA SERVICES</Text>
             </View>
             {subtitle ? (
               <Text style={styles.subtitle}>{subtitle}</Text>
@@ -101,11 +102,11 @@ const styles = StyleSheet.create({
   logoBadge: {
     width: 34,
     height: 34,
-    borderRadius: 10,
+    borderRadius: 9,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 10,
-    shadowColor: '#10B981',
+    shadowColor: Design.color.primaryBright,
     shadowOpacity: 0.25,
     shadowRadius: 6,
     elevation: 3,
@@ -115,20 +116,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   brandTitle: {
-    fontSize: 18,
-    fontWeight: '800',
+    fontSize: 19,
+    fontWeight: '700',
     color: '#F8FAFC',
     letterSpacing: -0.3,
   },
   brandSeparator: {
     marginHorizontal: 6,
-    color: '#10B981',
+    color: Design.color.primaryBright,
     fontSize: 10,
   },
   companyName: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#94A3B8',
+    fontSize: 10,
+    fontWeight: '700',
+    color: Design.color.textSecondary,
+    letterSpacing: 0.8,
   },
   subtitle: {
     fontSize: 11,

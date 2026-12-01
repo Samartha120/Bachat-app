@@ -8,6 +8,10 @@ import {
   Alert,
   Modal,
   TextInput,
+  Switch,
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -15,44 +19,78 @@ import * as Clipboard from 'expo-clipboard';
 import { LinearGradient } from 'expo-linear-gradient';
 
 import { HeaderBranding } from '@/components/HeaderBranding';
-import { useAuth, UserRole } from '@/context/AuthContext';
+import { useAuth } from '@/context/AuthContext';
 import { useLedger } from '@/context/LedgerContext';
 import { CONFIG } from '@/constants/Config';
 import { Palette } from '@/constants/Colors';
+import { Design } from '@/constants/Design';
 
 export default function SecuritySettingsScreen() {
-  const { user, isAdmin, switchRole, lockApp, logout, savedPin, setCustomPin } = useAuth();
+  const {
+    user,
+    isAdmin,
+    lockApp,
+    logout,
+    changePin,
+    isBiometricSupported,
+    isBiometricEnrolled,
+    isBiometricEnabled,
+    biometricType,
+    enableBiometrics,
+    disableBiometrics,
+  } = useAuth();
+
   const { auditLogs } = useLedger();
 
   const [copiedAccount, setCopiedAccount] = useState(false);
   const [pinModalVisible, setPinModalVisible] = useState(false);
+  const [oldPin, setOldPin] = useState('');
   const [newPin, setNewPin] = useState('');
   const [confirmPin, setConfirmPin] = useState('');
+  const [pinError, setPinError] = useState<string | null>(null);
+  const [isPinSubmitting, setIsPinSubmitting] = useState(false);
+  const [isBioToggling, setIsBioToggling] = useState(false);
 
-  const handleRoleSwitch = async (role: UserRole) => {
-    await switchRole(role);
-    Alert.alert(
-      'Session Context Switched',
-      `Active context switched to ${role === 'ROLE_OFFICE_ADMIN' ? 'Executive Handler (Admin)' : 'Staff Operator'}. Permissions are updated dynamically.`
-    );
+  // Biometric toggle handler
+  const handleToggleBiometrics = async (value: boolean) => {
+    setIsBioToggling(true);
+    if (value) {
+      const success = await enableBiometrics();
+      if (!success) {
+        Alert.alert(
+          'Biometric Setup',
+          `Could not verify ${biometricType}. Ensure your biometrics are enrolled in device settings.`
+        );
+      }
+    } else {
+      await disableBiometrics();
+    }
+    setIsBioToggling(false);
   };
 
-  const handleChangePin = async () => {
-    if (newPin.length !== 4 || !/^\d{4}$/.test(newPin)) {
-      Alert.alert('Invalid PIN', 'Security PIN must be exactly 4 numeric digits.');
+  const handleChangePinSubmit = async () => {
+    setPinError(null);
+    if (!newPin || newPin.length < 4 || newPin.length > 6) {
+      setPinError('Security PIN must be between 4 and 6 numeric digits.');
       return;
     }
     if (newPin !== confirmPin) {
-      Alert.alert('PIN Mismatch', 'The confirmation PIN does not match.');
+      setPinError('The confirmation PIN does not match.');
       return;
     }
 
-    const success = await setCustomPin(newPin);
-    if (success) {
-      Alert.alert('Security PIN Updated', 'Your new 4-digit office vault PIN is active.');
+    setIsPinSubmitting(true);
+    const result = await changePin(oldPin.trim() || undefined, newPin.trim());
+    setIsPinSubmitting(false);
+
+    if (result.success) {
+      Alert.alert('Security PIN Updated', 'Your new security PIN has been saved to the PostgreSQL backend.');
+      setOldPin('');
       setNewPin('');
       setConfirmPin('');
       setPinModalVisible(false);
+    } else {
+      setPinError(result.message || 'Could not update security PIN.');
     }
   };
 
@@ -105,7 +143,7 @@ export default function SecuritySettingsScreen() {
           <View style={styles.vaultTextWrap}>
             <Text style={styles.vaultTitle}>Office Security Vault</Text>
             <Text style={styles.vaultSubtitle}>
-              Hardware Keychain PIN: •••• ({savedPin})
+              Backend: PostgreSQL (Bacchat) • Active
             </Text>
           </View>
 
@@ -119,25 +157,12 @@ export default function SecuritySettingsScreen() {
           </TouchableOpacity>
         </View>
 
-        {/* PIN Management Action Row */}
-        <View style={styles.pinManageRow}>
-          <TouchableOpacity
-            style={styles.pinActionBtn}
-            onPress={() => setPinModalVisible(true)}
-            activeOpacity={0.7}
-          >
-            <Ionicons name="key-outline" size={16} color="#10B981" />
-            <Text style={styles.pinActionText}>Change 4-Digit Security PIN</Text>
-            <Ionicons name="chevron-forward" size={14} color="#64748B" />
-          </TouchableOpacity>
-        </View>
-
         {/* ACTIVE HANDLER PROFILE */}
         <View style={styles.userCard}>
           <View style={styles.userAvatar}>
             <Ionicons
               name={isAdmin ? 'shield-checkmark' : 'person'}
-              size={22}
+              size={24}
               color={isAdmin ? '#10B981' : '#F59E0B'}
             />
           </View>
@@ -148,7 +173,7 @@ export default function SecuritySettingsScreen() {
               <View
                 style={[
                   styles.rolePill,
-                  { backgroundColor: isAdmin ? 'rgba(16, 185, 129, 0.12)' : 'rgba(245, 158, 11, 0.12)' },
+                  { backgroundColor: isAdmin ? Design.color.primaryWash : Design.color.warningWash },
                 ]}
               >
                 <Text
@@ -157,59 +182,77 @@ export default function SecuritySettingsScreen() {
                     { color: isAdmin ? '#10B981' : '#F59E0B' },
                   ]}
                 >
-                  {isAdmin ? 'EXECUTIVE HANDLER (FULL CONTROL)' : 'STAFF OPERATOR (ENTRY ONLY)'}
+                  {isAdmin ? 'EXECUTIVE HANDLER (ROLE_OFFICE_ADMIN)' : 'STAFF OPERATOR (ROLE_STAFF_USER)'}
                 </Text>
               </View>
             </View>
           </View>
         </View>
 
-        {/* RBAC ROLE CONTEXT SWITCHER */}
+        {/* BIOMETRIC AUTHENTICATION SETTINGS (SECTION 7 & 8) */}
         <View style={styles.sectionCard}>
-          <Text style={styles.sectionHeaderTitle}>ROLE-BASED ACCESS CONTROL (RBAC)</Text>
+          <View style={styles.cardHeaderWithIcon}>
+            <Ionicons
+              name={biometricType === 'Face ID' ? 'scan-outline' : 'finger-print-outline'}
+              size={20}
+              color={Palette.emerald}
+            />
+            <Text style={styles.sectionHeaderTitle}>NATIVE BIOMETRIC AUTHENTICATION</Text>
+          </View>
           <Text style={styles.sectionDesc}>
-            Verify permission separation. Office Handler has full delete, audit, and client toggle rights; Staff has entry and read access only.
+            Enable {biometricType} for instant touch unlock without entering your security PIN every time.
           </Text>
 
-          <View style={styles.roleButtonRow}>
-            <TouchableOpacity
-              style={[
-                styles.roleBtn,
-                isAdmin && styles.roleBtnActiveAdmin,
-              ]}
-              onPress={() => handleRoleSwitch('ROLE_OFFICE_ADMIN')}
-              activeOpacity={0.8}
-            >
-              <Ionicons
-                name="shield"
-                size={16}
-                color={isAdmin ? '#FFFFFF' : '#64748B'}
-                style={{ marginRight: 6 }}
-              />
-              <Text style={[styles.roleBtnText, isAdmin && styles.roleBtnTextActive]}>
-                Executive Handler
+          <View style={styles.settingRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.settingLabel}>Enable {biometricType} Login</Text>
+              <Text style={styles.settingSubLabel}>
+                {!isBiometricSupported
+                  ? 'Hardware not available on this device'
+                  : !isBiometricEnrolled
+                  ? 'No biometric credentials enrolled in device settings'
+                  : isBiometricEnabled
+                  ? `Active • ${biometricType} verified on this device`
+                  : 'Disabled • Tap toggle to enroll'}
               </Text>
-            </TouchableOpacity>
+            </View>
 
-            <TouchableOpacity
-              style={[
-                styles.roleBtn,
-                !isAdmin && styles.roleBtnActiveStaff,
-              ]}
-              onPress={() => handleRoleSwitch('ROLE_STAFF_USER')}
-              activeOpacity={0.8}
-            >
-              <Ionicons
-                name="person"
-                size={16}
-                color={!isAdmin ? '#FFFFFF' : '#64748B'}
-                style={{ marginRight: 6 }}
+            {isBioToggling ? (
+              <ActivityIndicator size="small" color={Palette.emerald} />
+            ) : (
+              <Switch
+                value={isBiometricEnabled && isBiometricSupported && isBiometricEnrolled}
+                onValueChange={handleToggleBiometrics}
+                disabled={!isBiometricSupported || !isBiometricEnrolled || isBioToggling}
+                trackColor={{ false: '#1E293B', true: Palette.emerald }}
+                thumbColor="#FFFFFF"
               />
-              <Text style={[styles.roleBtnText, !isAdmin && styles.roleBtnTextActive]}>
-                Staff Operator
-              </Text>
-            </TouchableOpacity>
+            )}
           </View>
+        </View>
+
+        {/* PIN MANAGEMENT (SECTION 6) */}
+        <View style={styles.sectionCard}>
+          <View style={styles.cardHeaderWithIcon}>
+            <Ionicons name="keypad-outline" size={20} color={Palette.emerald} />
+            <Text style={styles.sectionHeaderTitle}>SECURITY PIN CREDENTIALS</Text>
+          </View>
+          <Text style={styles.sectionDesc}>
+            The 4-digit security PIN is hashed using BCrypt on the PostgreSQL backend.
+          </Text>
+
+          <TouchableOpacity
+            style={styles.actionBtnOutline}
+            onPress={() => {
+              setPinError(null);
+              setPinModalVisible(true);
+            }}
+            activeOpacity={0.75}
+          >
+            <Ionicons name="key-outline" size={16} color={Palette.emerald} />
+            <Text style={styles.actionBtnOutlineText}>Change Security PIN</Text>
+            <Ionicons name="chevron-forward" size={16} color="#64748B" />
+          </TouchableOpacity>
         </View>
 
         {/* CORPORATE PAYMENT COORDINATES */}
@@ -265,103 +308,145 @@ export default function SecuritySettingsScreen() {
           </View>
         </View>
 
-        {/* AUDIT LOG TRAIL */}
+        {/* AUDIT LOG TRAIL (SECTION 12 & 13) */}
         <View style={styles.sectionCard}>
-          <Text style={styles.sectionHeaderTitle}>SLF4J SECURITY AUDIT TRAIL</Text>
+          <View style={styles.cardHeaderWithIcon}>
+            <Ionicons name="document-text-outline" size={20} color={Palette.emerald} />
+            <Text style={styles.sectionHeaderTitle}>POSTGRESQL AUDIT LOG TRAIL</Text>
+          </View>
           <Text style={styles.sectionDesc}>
-            Chronological log of administrative actions, logins, and financial events.
+            {isAdmin
+              ? 'Real-time security events and transactions recorded in PostgreSQL.'
+              : 'Audit log access is restricted to Executive Handlers (ROLE_OFFICE_ADMIN).'}
           </Text>
 
-          <View style={styles.auditLogContainer}>
-            {auditLogs.slice(0, 5).map(log => (
-              <View key={log.id} style={styles.auditLogRow}>
-                <View style={styles.auditDot} />
-                <View style={styles.auditContent}>
-                  <View style={styles.auditMetaRow}>
-                    <Text style={styles.auditAction}>{log.action}</Text>
-                    <Text style={styles.auditTime}>{log.timestamp ? log.timestamp.replace('T', ' ').slice(0, 16) : ''}</Text>
+          {isAdmin ? (
+            <View style={styles.auditList}>
+              {auditLogs.slice(0, 8).map(log => (
+                <View key={log.id} style={styles.auditRow}>
+                  <View style={styles.auditDot} />
+                  <View style={{ flex: 1 }}>
+                    <View style={styles.auditHeaderRow}>
+                      <Text style={styles.auditAction}>{log.action}</Text>
+                      <Text style={styles.auditTime}>
+                        {new Date(log.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      </Text>
+                    </View>
+                    <Text style={styles.auditDetails} numberOfLines={2}>{log.details}</Text>
+                    <Text style={styles.auditMeta}>by {log.username} • {log.ipAddress}</Text>
                   </View>
-                  <Text style={styles.auditUser}>Handler: {log.username} ({log.ipAddress})</Text>
-                  <Text style={styles.auditDetails}>{log.details}</Text>
                 </View>
-              </View>
-            ))}
-          </View>
+              ))}
+            </View>
+          ) : (
+            <View style={styles.restrictedNotice}>
+              <Ionicons name="lock-closed" size={16} color="#94A3B8" />
+              <Text style={styles.restrictedNoticeText}>
+                Restricted to Office Admin accounts
+              </Text>
+            </View>
+          )}
         </View>
 
-        {/* LOCK & LOGOUT BUTTON */}
+        {/* SIGN OUT BUTTON */}
         <TouchableOpacity
           style={styles.logoutBtn}
           onPress={handleLogout}
           activeOpacity={0.8}
         >
-          <Ionicons name="lock-closed-outline" size={18} color="#EF4444" style={{ marginRight: 8 }} />
+          <Ionicons name="log-out-outline" size={18} color="#EF4444" />
           <Text style={styles.logoutBtnText}>Lock Vault & Sign Out</Text>
         </TouchableOpacity>
       </ScrollView>
 
-      {/* Change PIN Modal */}
+      {/* CHANGE PIN MODAL */}
       <Modal
         visible={pinModalVisible}
         transparent
-        animationType="fade"
+        animationType="slide"
         onRequestClose={() => setPinModalVisible(false)}
       >
-        <View style={styles.modalOverlay}>
-          <View style={styles.pinModalBox}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Update Security PIN</Text>
-              <TouchableOpacity onPress={() => setPinModalVisible(false)}>
-                <Ionicons name="close" size={20} color="#94A3B8" />
-              </TouchableOpacity>
-            </View>
-
-            <Text style={styles.modalSub}>
-              Enter a new 4-digit PIN for quick office entry.
+        <KeyboardAvoidingView
+          style={styles.modalBackdrop}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
+          <View style={styles.modalContainer}>
+            <Text style={styles.modalTitle}>Update Security PIN</Text>
+            <Text style={styles.modalBody}>
+              Enter your current PIN (if set) and your new 4-digit code.
             </Text>
 
-            <View style={styles.pinInputWrap}>
-              <Text style={styles.pinInputLabel}>NEW 4-DIGIT PIN</Text>
+            {pinError && (
+              <View style={styles.modalErrorBanner}>
+                <Ionicons name="alert-circle" size={16} color="#EF4444" />
+                <Text style={styles.modalErrorText}>{pinError}</Text>
+              </View>
+            )}
+
+            <View style={styles.inputGroup}>
+              <Text style={styles.inputLabel}>Current Security PIN (Optional)</Text>
               <TextInput
-                style={styles.pinTextInput}
-                placeholder="••••"
-                placeholderTextColor="#475569"
+                style={styles.modalInput}
+                value={oldPin}
+                onChangeText={setOldPin}
+                placeholder="Current PIN"
+                placeholderTextColor="#64748B"
                 keyboardType="numeric"
-                maxLength={4}
+                maxLength={6}
                 secureTextEntry
+              />
+            </View>
+
+            <View style={styles.inputGroup}>
+              <Text style={styles.inputLabel}>New Security PIN (4-6 Digits)</Text>
+              <TextInput
+                style={styles.modalInput}
                 value={newPin}
                 onChangeText={setNewPin}
+                placeholder="New PIN"
+                placeholderTextColor="#64748B"
+                keyboardType="numeric"
+                maxLength={6}
+                secureTextEntry
               />
             </View>
 
-            <View style={styles.pinInputWrap}>
-              <Text style={styles.pinInputLabel}>CONFIRM PIN</Text>
+            <View style={styles.inputGroup}>
+              <Text style={styles.inputLabel}>Confirm New Security PIN</Text>
               <TextInput
-                style={styles.pinTextInput}
-                placeholder="••••"
-                placeholderTextColor="#475569"
-                keyboardType="numeric"
-                maxLength={4}
-                secureTextEntry
+                style={styles.modalInput}
                 value={confirmPin}
                 onChangeText={setConfirmPin}
+                placeholder="Confirm New PIN"
+                placeholderTextColor="#64748B"
+                keyboardType="numeric"
+                maxLength={6}
+                secureTextEntry
               />
             </View>
 
-            <TouchableOpacity
-              style={styles.savePinBtn}
-              onPress={handleChangePin}
-              activeOpacity={0.8}
-            >
-              <LinearGradient
-                colors={['#10B981', '#059669']}
-                style={styles.savePinGrad}
+            <View style={styles.modalButtonRow}>
+              <TouchableOpacity
+                style={styles.modalCancelBtn}
+                onPress={() => setPinModalVisible(false)}
               >
-                <Text style={styles.savePinText}>Save Security PIN</Text>
-              </LinearGradient>
-            </TouchableOpacity>
+                <Text style={styles.modalCancelText}>Cancel</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.modalSaveBtn}
+                onPress={handleChangePinSubmit}
+                disabled={isPinSubmitting}
+              >
+                {isPinSubmitting ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.modalSaveText}>Save PIN</Text>
+                )}
+              </TouchableOpacity>
+            </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </SafeAreaView>
   );
@@ -370,115 +455,92 @@ export default function SecuritySettingsScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#06090F',
+    backgroundColor: Design.color.canvas,
   },
   container: {
     flex: 1,
   },
   scrollContent: {
+    padding: 16,
     paddingBottom: 40,
   },
   vaultSecurityCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0D1322',
-    marginHorizontal: 16,
-    marginVertical: 8,
-    borderRadius: 16,
+    backgroundColor: Design.color.surface,
+    borderRadius: Design.radius.lg,
+    padding: 16,
+    marginBottom: 16,
     borderWidth: 1,
-    borderColor: '#1E293B',
-    padding: 14,
+    borderColor: Design.color.border,
   },
   vaultIconBox: {
-    width: 42,
-    height: 42,
+    width: 44,
+    height: 44,
     borderRadius: 12,
-    justifyContent: 'center',
     alignItems: 'center',
-    marginRight: 12,
+    justifyContent: 'center',
+    marginRight: 14,
   },
   vaultTextWrap: {
     flex: 1,
   },
   vaultTitle: {
-    fontSize: 14,
-    fontWeight: '800',
     color: '#F8FAFC',
+    fontSize: 16,
+    fontWeight: '700',
   },
   vaultSubtitle: {
-    fontSize: 11,
-    color: '#10B981',
-    fontWeight: '600',
+    color: '#6EE7B7',
+    fontSize: 12,
     marginTop: 2,
   },
   instantLockBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(239, 68, 68, 0.15)',
+    backgroundColor: '#1B2433',
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 10,
     borderWidth: 1,
-    borderColor: 'rgba(239, 68, 68, 0.3)',
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    gap: 5,
+    borderColor: '#2A374D',
+    gap: 6,
   },
   instantLockText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#F87171',
-  },
-  pinManageRow: {
-    marginHorizontal: 16,
-    marginBottom: 8,
-  },
-  pinActionBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#0D1322',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#1E293B',
-    paddingHorizontal: 14,
-    paddingVertical: 11,
-    gap: 10,
-  },
-  pinActionText: {
-    flex: 1,
+    color: '#F8FAFC',
     fontSize: 12,
     fontWeight: '600',
-    color: '#F8FAFC',
   },
   userCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0D1322',
-    marginHorizontal: 16,
-    marginVertical: 6,
-    padding: 14,
-    borderRadius: 16,
+    backgroundColor: Design.color.surface,
+    borderRadius: Design.radius.lg,
+    padding: 16,
+    marginBottom: 16,
     borderWidth: 1,
-    borderColor: '#1E293B',
+    borderColor: Design.color.border,
   },
   userAvatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: '#141D2F',
-    borderWidth: 1,
-    borderColor: '#24324D',
-    justifyContent: 'center',
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#1B2433',
     alignItems: 'center',
-    marginRight: 12,
+    justifyContent: 'center',
+    marginRight: 14,
+    borderWidth: 1,
+    borderColor: '#2A374D',
   },
   userName: {
-    fontSize: 15,
-    fontWeight: '800',
     color: '#F8FAFC',
+    fontSize: 16,
+    fontWeight: '700',
   },
   userEmail: {
-    fontSize: 12,
-    color: '#64748B',
-    marginTop: 1,
+    color: '#94A3B8',
+    fontSize: 13,
+    marginTop: 2,
   },
   rolePillWrap: {
     marginTop: 6,
@@ -490,63 +552,71 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   rolePillText: {
-    fontSize: 9,
-    fontWeight: '800',
+    fontSize: 10,
+    fontWeight: '700',
     letterSpacing: 0.5,
   },
   sectionCard: {
-    backgroundColor: '#0D1322',
-    marginHorizontal: 16,
-    marginVertical: 6,
-    padding: 14,
-    borderRadius: 16,
+    backgroundColor: Design.color.surface,
+    borderRadius: Design.radius.lg,
+    padding: 16,
+    marginBottom: 16,
     borderWidth: 1,
-    borderColor: '#1E293B',
+    borderColor: Design.color.border,
   },
-  sectionHeaderTitle: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: '#64748B',
-    letterSpacing: 0.8,
-  },
-  sectionDesc: {
-    fontSize: 11,
-    color: '#94A3B8',
-    marginTop: 4,
-    marginBottom: 10,
-    lineHeight: 16,
-  },
-  roleButtonRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  roleBtn: {
-    flex: 1,
+  cardHeaderWithIcon: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#0F172A',
-    borderWidth: 1,
-    borderColor: '#1E293B',
-    paddingVertical: 10,
-    borderRadius: 10,
+    gap: 8,
+    marginBottom: 4,
   },
-  roleBtnActiveAdmin: {
-    backgroundColor: '#10B981',
-    borderColor: '#059669',
-  },
-  roleBtnActiveStaff: {
-    backgroundColor: '#F59E0B',
-    borderColor: '#D97706',
-  },
-  roleBtnText: {
+  sectionHeaderTitle: {
+    color: '#F8FAFC',
     fontSize: 12,
-    fontWeight: '600',
-    color: '#94A3B8',
-  },
-  roleBtnTextActive: {
-    color: '#FFFFFF',
     fontWeight: '700',
+    letterSpacing: 1,
+  },
+  sectionDesc: {
+    color: '#94A3B8',
+    fontSize: 12,
+    lineHeight: 17,
+    marginBottom: 14,
+  },
+  settingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#1E293B',
+  },
+  settingLabel: {
+    color: '#F8FAFC',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  settingSubLabel: {
+    color: '#64748B',
+    fontSize: 11,
+    marginTop: 2,
+  },
+  actionBtnOutline: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#1B2433',
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#2A374D',
+  },
+  actionBtnOutlineText: {
+    color: '#F8FAFC',
+    fontSize: 13,
+    fontWeight: '600',
+    flex: 1,
+    marginLeft: 10,
   },
   coordHeader: {
     flexDirection: 'row',
@@ -556,174 +626,203 @@ const styles = StyleSheet.create({
   copyBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#141D2F',
+    backgroundColor: '#1B2433',
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#1E293B',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
+    borderColor: '#2A374D',
     gap: 4,
   },
   copyBtnText: {
-    fontSize: 10,
-    fontWeight: '700',
     color: '#94A3B8',
+    fontSize: 11,
+    fontWeight: '600',
   },
   bankDetailTable: {
-    backgroundColor: '#0F172A',
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#1E293B',
-    paddingHorizontal: 12,
     marginTop: 8,
+    backgroundColor: Design.color.canvas,
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: Design.color.border,
   },
   bankRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     paddingVertical: 8,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255, 255, 255, 0.05)',
+    borderBottomColor: '#1E293B',
   },
   bankLabel: {
-    fontSize: 11,
-    color: '#64748B',
+    color: '#94A3B8',
+    fontSize: 12,
   },
   bankValue: {
+    color: '#F8FAFC',
     fontSize: 12,
-    fontWeight: '700',
-    color: '#F8FAFC',
-  },
-  auditLogContainer: {
-    marginTop: 6,
-    gap: 10,
-  },
-  auditLogRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-  },
-  auditDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#10B981',
-    marginTop: 6,
-    marginRight: 10,
-  },
-  auditContent: {
-    flex: 1,
-    backgroundColor: '#0F172A',
-    borderRadius: 10,
-    padding: 10,
-    borderWidth: 1,
-    borderColor: '#1E293B',
-  },
-  auditMetaRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  auditAction: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#F8FAFC',
-  },
-  auditTime: {
-    fontSize: 10,
-    color: '#64748B',
-  },
-  auditUser: {
-    fontSize: 10,
-    color: '#10B981',
-    marginTop: 2,
     fontWeight: '600',
   },
-  auditDetails: {
+  auditList: {
+    marginTop: 4,
+  },
+  auditRow: {
+    flexDirection: 'row',
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#1E293B',
+  },
+  auditDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#10B981',
+    marginTop: 5,
+    marginRight: 10,
+  },
+  auditHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 2,
+  },
+  auditAction: {
+    color: '#F8FAFC',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  auditTime: {
+    color: '#64748B',
     fontSize: 11,
+  },
+  auditDetails: {
     color: '#94A3B8',
+    fontSize: 11,
+    lineHeight: 16,
+  },
+  auditMeta: {
+    color: '#64748B',
+    fontSize: 10,
     marginTop: 2,
+  },
+  restrictedNotice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    padding: 12,
+    backgroundColor: Design.color.canvas,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: Design.color.border,
+  },
+  restrictedNoticeText: {
+    color: '#94A3B8',
+    fontSize: 12,
   },
   logoutBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(239, 68, 68, 0.12)',
+    backgroundColor: 'rgba(239, 68, 68, 0.1)',
     borderWidth: 1,
     borderColor: 'rgba(239, 68, 68, 0.3)',
     borderRadius: 14,
-    marginHorizontal: 16,
-    marginTop: 12,
-    paddingVertical: 13,
+    paddingVertical: 14,
+    gap: 8,
+    marginTop: 8,
+    marginBottom: 20,
   },
   logoutBtnText: {
-    fontSize: 13,
-    fontWeight: '700',
     color: '#EF4444',
+    fontSize: 14,
+    fontWeight: '700',
   },
-  modalOverlay: {
+  modalBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(0, 0, 0, 0.75)',
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 20,
+    padding: 24,
   },
-  pinModalBox: {
+  modalContainer: {
     width: '100%',
-    maxWidth: 340,
-    backgroundColor: '#0C121E',
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: '#1E293B',
+    maxWidth: 380,
+    backgroundColor: Design.color.surface,
+    borderRadius: Design.radius.xl,
     padding: 20,
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 6,
+    borderWidth: 1,
+    borderColor: Design.color.borderStrong,
   },
   modalTitle: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#F8FAFC',
-  },
-  modalSub: {
-    fontSize: 11,
-    color: '#64748B',
-    marginBottom: 16,
-  },
-  pinInputWrap: {
-    marginBottom: 12,
-  },
-  pinInputLabel: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: '#94A3B8',
-    marginBottom: 6,
-  },
-  pinTextInput: {
-    backgroundColor: '#0F172A',
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#1E293B',
     color: '#F8FAFC',
     fontSize: 18,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    textAlign: 'center',
-    letterSpacing: 8,
+    fontWeight: '700',
+    marginBottom: 6,
   },
-  savePinBtn: {
-    marginTop: 10,
-    borderRadius: 10,
-    overflow: 'hidden',
+  modalBody: {
+    color: '#94A3B8',
+    fontSize: 12,
+    lineHeight: 18,
+    marginBottom: 16,
   },
-  savePinGrad: {
-    paddingVertical: 12,
+  modalErrorBanner: {
+    flexDirection: 'row',
     alignItems: 'center',
+    gap: 6,
+    backgroundColor: 'rgba(239, 68, 68, 0.15)',
+    padding: 10,
+    borderRadius: 10,
+    marginBottom: 12,
   },
-  savePinText: {
+  modalErrorText: {
+    color: '#FCA5A5',
+    fontSize: 12,
+    flex: 1,
+  },
+  inputGroup: {
+    marginBottom: 12,
+  },
+  inputLabel: {
+    color: '#94A3B8',
+    fontSize: 11,
+    fontWeight: '600',
+    marginBottom: 4,
+  },
+  modalInput: {
+    backgroundColor: Design.color.canvas,
+    borderWidth: 1,
+    borderColor: Design.color.border,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    color: Design.color.text,
+    fontSize: 13,
+    letterSpacing: 1.2,
+  },
+  modalButtonRow: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 10,
+    marginTop: 16,
+  },
+  modalCancelBtn: {
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: 10,
+  },
+  modalCancelText: {
+    color: '#94A3B8',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  modalSaveBtn: {
+    backgroundColor: Design.color.primary,
+    paddingVertical: 10,
+    paddingHorizontal: 18,
+    borderRadius: 10,
+  },
+  modalSaveText: {
+    color: '#FFFFFF',
     fontSize: 13,
     fontWeight: '700',
-    color: '#FFFFFF',
   },
 });

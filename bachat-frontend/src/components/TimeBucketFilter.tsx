@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
 import { TimeBucket } from '@/context/LedgerContext';
 import { Palette } from '@/constants/Colors';
+import { Design } from '@/constants/Design';
 
 interface TimeBucketFilterProps {
   selected: TimeBucket;
@@ -37,11 +38,11 @@ export const TimeBucketFilter: React.FC<TimeBucketFilterProps> = ({ selected, on
 const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
-    backgroundColor: '#0F172A',
-    borderRadius: 12,
-    padding: 3,
+    backgroundColor: Design.color.surface,
+    borderRadius: 10,
+    padding: 2,
     borderWidth: 1,
-    borderColor: '#1E293B',
+    borderColor: Design.color.border,
     marginHorizontal: 16,
     marginVertical: 10,
   },
@@ -50,10 +51,10 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 9,
+    borderRadius: 8,
   },
   pillActive: {
-    backgroundColor: '#1E293B',
+    backgroundColor: Design.color.elevated,
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.1)',
     shadowColor: '#000',
@@ -64,10 +65,10 @@ const styles = StyleSheet.create({
   text: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#64748B',
+    color: Design.color.textMuted,
   },
   textActive: {
-    color: '#F8FAFC',
+    color: Design.color.text,
     fontWeight: '700',
   },
 });

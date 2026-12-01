@@ -29,6 +29,24 @@ public class User implements UserDetails {
     @Column(nullable = false)
     private String password;
 
+    @Column(length = 100)
+    private String securityPin;
+
+    @Builder.Default
+    @Column(nullable = false, columnDefinition = "int default 0")
+    private int failedPinAttempts = 0;
+
+    private LocalDateTime pinLockedUntil;
+
+    @Builder.Default
+    @Column(nullable = false, columnDefinition = "boolean default false")
+    private boolean biometricEnabled = false;
+
+    @Column(length = 100)
+    private String resetPasswordToken;
+
+    private LocalDateTime resetPasswordExpires;
+
     @Column(nullable = false, length = 100)
     private String fullName;
 
@@ -60,6 +78,9 @@ public class User implements UserDetails {
 
     @Override
     public boolean isAccountNonLocked() {
+        if (pinLockedUntil != null && pinLockedUntil.isAfter(LocalDateTime.now())) {
+            return false;
+        }
         return true;
     }
 

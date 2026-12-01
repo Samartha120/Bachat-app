@@ -40,8 +40,11 @@ public class CustomerController {
     public ResponseEntity<CustomerResponse> createCustomer(
             @Valid @RequestBody CustomerRequest request,
             @AuthenticationPrincipal UserDetails userDetails) {
-        String username = (userDetails != null) ? userDetails.getUsername() : "ANONYMOUS";
-        CustomerResponse created = customerService.createCustomer(request, username);
+        // SECURITY: No anonymous mutations on customer data
+        if (userDetails == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        CustomerResponse created = customerService.createCustomer(request, userDetails.getUsername());
         return new ResponseEntity<>(created, HttpStatus.CREATED);
     }
 
@@ -50,8 +53,11 @@ public class CustomerController {
             @PathVariable Long id,
             @Valid @RequestBody CustomerRequest request,
             @AuthenticationPrincipal UserDetails userDetails) {
-        String username = (userDetails != null) ? userDetails.getUsername() : "ANONYMOUS";
-        return ResponseEntity.ok(customerService.updateCustomer(id, request, username));
+        // SECURITY: No anonymous mutations on customer data
+        if (userDetails == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        return ResponseEntity.ok(customerService.updateCustomer(id, request, userDetails.getUsername()));
     }
 
     @PatchMapping("/{id}/toggle-status")
@@ -59,7 +65,10 @@ public class CustomerController {
     public ResponseEntity<CustomerResponse> toggleCustomerStatus(
             @PathVariable Long id,
             @AuthenticationPrincipal UserDetails userDetails) {
-        String username = (userDetails != null) ? userDetails.getUsername() : "ANONYMOUS";
-        return ResponseEntity.ok(customerService.toggleCustomerStatus(id, username));
+        // SECURITY: No anonymous mutations on customer data
+        if (userDetails == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        return ResponseEntity.ok(customerService.toggleCustomerStatus(id, userDetails.getUsername()));
     }
 }

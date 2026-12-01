@@ -2,6 +2,7 @@ package com.shrestha.bachat.config;
 
 import com.shrestha.bachat.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -35,11 +36,18 @@ import java.util.List;
 public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthFilter;
+    private final RateLimitFilter rateLimitFilter;
     private final UserRepository userRepository;
+
+    @Value("${app.security.cors.allowed-origins:http://localhost:8081,http://localhost:19006,http://localhost:3000}")
+    private String allowedOrigins;
+
+    @Value("${app.security.h2-console-enabled:false}")
+    private boolean h2ConsoleEnabled;
 
     @Bean
     public UserDetailsService userDetailsService() {
-        return username -> userRepository.findByUsername(username)
+        return username -> userRepository.findByUsernameIgnoreCase(username != null ? username.trim() : "")
                 .orElseThrow(() -> new UsernameNotFoundException("User not found: " + username));
     }
 
@@ -58,7 +66,8 @@ public class SecurityConfig {
 
     @Bean
     public PasswordEncoder passwordEncoder() {
-        return new BCryptPasswordEncoder();
+        // BCrypt with strength 12 for financial-grade password hashing
+        return new BCryptPasswordEncoder(12);
     }
 
     @Bean
@@ -67,33 +76,57 @@ public class SecurityConfig {
         http
                 .cors(Customizer.withDefaults())
                 .csrf(AbstractHttpConfigurer::disable)
-                .headers(headers -> headers.frameOptions(HeadersConfigurer.FrameOptionsConfig::disable)) // For H2 Console
-                .authorizeHttpRequests(auth -> auth
-                        // Public endpoints
-                        .requestMatchers(
-                                "/api/v1/auth/**",
-                                "/h2-console/**",
-                                "/error"
-                        ).permitAll()
-                        
-                        // Strict Role-Based Access Control (RBAC)
-                        // Deletions and Audit Logs require ROLE_OFFICE_ADMIN
-                        .requestMatchers(HttpMethod.DELETE, "/api/v1/transactions/**").hasAuthority("ROLE_OFFICE_ADMIN")
-                        .requestMatchers(HttpMethod.DELETE, "/api/v1/customers/**").hasAuthority("ROLE_OFFICE_ADMIN")
-                        .requestMatchers("/api/v1/audit-logs/**").hasAuthority("ROLE_OFFICE_ADMIN")
-                        
-                        // Transaction adjustments & entries accessible by Office Admin & Staff
-                        .requestMatchers(HttpMethod.POST, "/api/v1/transactions/**").hasAnyAuthority("ROLE_OFFICE_ADMIN", "ROLE_STAFF_USER")
-                        .requestMatchers(HttpMethod.PUT, "/api/v1/transactions/**").hasAnyAuthority("ROLE_OFFICE_ADMIN", "ROLE_STAFF_USER")
-                        .requestMatchers(HttpMethod.GET, "/api/v1/transactions/**").hasAnyAuthority("ROLE_OFFICE_ADMIN", "ROLE_STAFF_USER")
-                        
-                        .requestMatchers("/api/v1/customers/**").hasAnyAuthority("ROLE_OFFICE_ADMIN", "ROLE_STAFF_USER")
-                        .requestMatchers("/api/v1/ledger/**").hasAnyAuthority("ROLE_OFFICE_ADMIN", "ROLE_STAFF_USER")
+                // Security Headers — DENY frame embedding to prevent clickjacking
+                .headers(headers -> {
+                    if (h2ConsoleEnabled) {
+                        // Only allow SAMEORIGIN for H2 console in development
+                        headers.frameOptions(HeadersConfigurer.FrameOptionsConfig::sameOrigin);
+                    } else {
+                        headers.frameOptions(HeadersConfigurer.FrameOptionsConfig::deny);
+                    }
+                })
+                .authorizeHttpRequests(auth -> {
+                    // Public endpoints — auth login, register, PIN login/reset, refresh, recovery
+                    auth.requestMatchers(
+                            "/api/v1/auth/login",
+                            "/api/v1/auth/register",
+                            "/api/v1/auth/pin/login",
+                            "/api/v1/auth/pin/reset",
+                            "/api/v1/auth/refresh",
+                            "/api/v1/auth/forgot-password",
+                            "/api/v1/auth/reset-password",
+                            "/error"
+                    ).permitAll();
 
-                        .anyRequest().authenticated()
-                )
+                    // H2 Console — only if explicitly enabled (dev environment only)
+                    if (h2ConsoleEnabled) {
+                        auth.requestMatchers("/h2-console/**").hasAuthority("ROLE_OFFICE_ADMIN");
+                    }
+
+                    // /auth/me requires authentication (not public)
+                    auth.requestMatchers("/api/v1/auth/me").authenticated();
+
+                    // Strict Role-Based Access Control (RBAC)
+                    // Deletions and Audit Logs require ROLE_OFFICE_ADMIN
+                    auth.requestMatchers(HttpMethod.DELETE, "/api/v1/transactions/**").hasAuthority("ROLE_OFFICE_ADMIN");
+                    auth.requestMatchers(HttpMethod.DELETE, "/api/v1/customers/**").hasAuthority("ROLE_OFFICE_ADMIN");
+                    auth.requestMatchers("/api/v1/audit-logs/**").hasAuthority("ROLE_OFFICE_ADMIN");
+
+                    // Transaction adjustments & entries accessible by Office Admin & Staff
+                    auth.requestMatchers(HttpMethod.POST, "/api/v1/transactions/**").hasAnyAuthority("ROLE_OFFICE_ADMIN", "ROLE_STAFF_USER");
+                    auth.requestMatchers(HttpMethod.PUT, "/api/v1/transactions/**").hasAnyAuthority("ROLE_OFFICE_ADMIN", "ROLE_STAFF_USER");
+                    auth.requestMatchers(HttpMethod.PATCH, "/api/v1/transactions/**").hasAnyAuthority("ROLE_OFFICE_ADMIN", "ROLE_STAFF_USER");
+                    auth.requestMatchers(HttpMethod.GET, "/api/v1/transactions/**").hasAnyAuthority("ROLE_OFFICE_ADMIN", "ROLE_STAFF_USER");
+
+                    auth.requestMatchers("/api/v1/customers/**").hasAnyAuthority("ROLE_OFFICE_ADMIN", "ROLE_STAFF_USER");
+                    auth.requestMatchers("/api/v1/ledger/**").hasAnyAuthority("ROLE_OFFICE_ADMIN", "ROLE_STAFF_USER");
+
+                    auth.anyRequest().authenticated();
+                })
                 .sessionManagement(sess -> sess.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authenticationProvider(authenticationProvider())
+                // Rate limiter runs FIRST, before JWT authentication
+                .addFilterBefore(rateLimitFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
@@ -102,10 +135,18 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
-        // Allow mobile Expo Go and web clients
-        configuration.setAllowedOriginPatterns(List.of("*"));
+
+        // SECURITY FIX: Restrict CORS to known origins only
+        // Wildcard * with credentials = true is a security vulnerability
+        List<String> origins = List.of(allowedOrigins.split(","));
+        configuration.setAllowedOrigins(origins);
+
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Requested-With", "Accept", "Origin", "Access-Control-Request-Method", "Access-Control-Request-Headers"));
+        configuration.setAllowedHeaders(List.of(
+                "Authorization", "Content-Type", "X-Requested-With",
+                "Accept", "Origin", "Access-Control-Request-Method",
+                "Access-Control-Request-Headers"
+        ));
         configuration.setExposedHeaders(List.of("Authorization", "Content-Disposition"));
         configuration.setAllowCredentials(true);
         configuration.setMaxAge(3600L);

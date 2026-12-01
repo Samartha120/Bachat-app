@@ -52,8 +52,11 @@ public class TransactionController {
     public ResponseEntity<TransactionResponse> createTransaction(
             @Valid @RequestBody TransactionRequest request,
             @AuthenticationPrincipal UserDetails userDetails) {
-        String username = (userDetails != null) ? userDetails.getUsername() : "ANONYMOUS";
-        TransactionResponse created = transactionService.createTransaction(request, username);
+        // SECURITY: No anonymous financial mutations — user MUST be authenticated
+        if (userDetails == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        TransactionResponse created = transactionService.createTransaction(request, userDetails.getUsername());
         return new ResponseEntity<>(created, HttpStatus.CREATED);
     }
 
@@ -62,16 +65,22 @@ public class TransactionController {
             @PathVariable Long id,
             @Valid @RequestBody TransactionRequest request,
             @AuthenticationPrincipal UserDetails userDetails) {
-        String username = (userDetails != null) ? userDetails.getUsername() : "ANONYMOUS";
-        return ResponseEntity.ok(transactionService.updateTransaction(id, request, username));
+        // SECURITY: No anonymous financial mutations
+        if (userDetails == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        return ResponseEntity.ok(transactionService.updateTransaction(id, request, userDetails.getUsername()));
     }
 
     @PatchMapping("/{id}/pay")
     public ResponseEntity<TransactionResponse> markAsPaid(
             @PathVariable Long id,
             @AuthenticationPrincipal UserDetails userDetails) {
-        String username = (userDetails != null) ? userDetails.getUsername() : "ANONYMOUS";
-        return ResponseEntity.ok(transactionService.markAsPaid(id, username));
+        // SECURITY: No anonymous financial mutations
+        if (userDetails == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        return ResponseEntity.ok(transactionService.markAsPaid(id, userDetails.getUsername()));
     }
 
     @DeleteMapping("/{id}")
@@ -79,8 +88,11 @@ public class TransactionController {
     public ResponseEntity<Void> deleteTransaction(
             @PathVariable Long id,
             @AuthenticationPrincipal UserDetails userDetails) {
-        String username = (userDetails != null) ? userDetails.getUsername() : "ANONYMOUS";
-        transactionService.deleteTransaction(id, username);
+        // SECURITY: No anonymous financial mutations
+        if (userDetails == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        transactionService.deleteTransaction(id, userDetails.getUsername());
         return ResponseEntity.noContent().build();
     }
 }

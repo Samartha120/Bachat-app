@@ -22,6 +22,7 @@ import { TransactionRow } from '@/components/TransactionRow';
 import { useLedger } from '@/context/LedgerContext';
 import { Palette } from '@/constants/Colors';
 import { CONFIG } from '@/constants/Config';
+import { Design } from '@/constants/Design';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -42,6 +43,7 @@ export default function LedgerScreen() {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFilter, setSelectedFilter] = useState<'ALL' | 'INCOME' | 'EXPENSE' | 'DUE'>('ALL');
+  const [showBalance, setShowBalance] = useState(true);
 
   // Animations
   const fadeAnim = useRef(new Animated.Value(0)).current;
@@ -134,14 +136,25 @@ export default function LedgerScreen() {
           ]}
         >
           <LinearGradient
-            colors={['#0E1A2E', '#0A1120', '#070C17']}
+            colors={['#162827', '#101B1C', '#0B1113']}
             style={styles.heroCardGradient}
           >
             <View style={styles.heroTopRow}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.heroSubtitle}>NET CASH BALANCE</Text>
-                <Text style={styles.heroMainAmount}>
-                  {netMargin >= 0 ? '' : '- '}{formatNpr(netMargin)}
+                <TouchableOpacity
+                  onPress={() => setShowBalance(!showBalance)}
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}
+                  activeOpacity={0.7}
+                >
+                  <Text style={styles.heroSubtitle}>NET CASH BALANCE</Text>
+                  <Ionicons
+                    name={showBalance ? 'eye-outline' : 'eye-off-outline'}
+                    size={14}
+                    color="#94A3B8"
+                  />
+                </TouchableOpacity>
+                <Text style={styles.heroMainAmount} numberOfLines={1}>
+                  {showBalance ? (netMargin >= 0 ? '' : '- ') + formatNpr(netMargin) : 'NPR ••••••••'}
                 </Text>
               </View>
 
@@ -181,7 +194,9 @@ export default function LedgerScreen() {
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.flowLabel}>Cash In</Text>
-                  <Text style={styles.flowAmountIn}>+ {formatNpr(totalIncome)}</Text>
+                  <Text style={styles.flowAmountIn}>
+                    {showBalance ? '+ ' + formatNpr(totalIncome) : '••••••'}
+                  </Text>
                 </View>
               </Animated.View>
 
@@ -193,7 +208,9 @@ export default function LedgerScreen() {
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.flowLabel}>Cash Out</Text>
-                  <Text style={styles.flowAmountOut}>- {formatNpr(totalExpenses)}</Text>
+                  <Text style={styles.flowAmountOut}>
+                    {showBalance ? '- ' + formatNpr(totalExpenses) : '••••••'}
+                  </Text>
                 </View>
               </Animated.View>
             </View>
@@ -346,7 +363,7 @@ export default function LedgerScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#06090F',
+    backgroundColor: Design.color.canvas,
   },
   container: {
     flex: 1,
@@ -357,10 +374,10 @@ const styles = StyleSheet.create({
   overdueBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(239, 68, 68, 0.08)',
+    backgroundColor: 'rgba(239, 68, 68, 0.06)',
     borderWidth: 1,
-    borderColor: 'rgba(239, 68, 68, 0.2)',
-    borderRadius: 12,
+    borderColor: 'rgba(201, 76, 76, 0.28)',
+    borderRadius: 10,
     padding: 12,
     marginHorizontal: 16,
     marginBottom: 8,
@@ -369,7 +386,7 @@ const styles = StyleSheet.create({
     width: 30,
     height: 30,
     borderRadius: 8,
-    backgroundColor: '#EF4444',
+    backgroundColor: Design.color.error,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 10,
@@ -389,14 +406,14 @@ const styles = StyleSheet.create({
   },
   heroCardContainer: {
     marginHorizontal: 16,
-    borderRadius: 18,
+    borderRadius: 10,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: 'rgba(30, 41, 59, 0.7)',
+    borderColor: '#253234',
     marginVertical: 6,
   },
   heroCardGradient: {
-    padding: 18,
+    padding: 20,
   },
   heroTopRow: {
     flexDirection: 'row',
@@ -406,22 +423,22 @@ const styles = StyleSheet.create({
   heroSubtitle: {
     fontSize: 10,
     fontWeight: '700',
-    color: '#64748B',
+    color: Design.color.textMuted,
     letterSpacing: 1.2,
     marginBottom: 4,
   },
   heroMainAmount: {
     fontSize: 28,
-    fontWeight: '900',
-    color: '#F8FAFC',
-    letterSpacing: -0.5,
+    fontWeight: '800',
+    color: Design.color.text,
+    letterSpacing: -0.8,
   },
   netStatusPill: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 8,
     paddingVertical: 4,
-    borderRadius: 12,
+    borderRadius: 8,
     gap: 4,
   },
   netStatusText: {
@@ -430,7 +447,7 @@ const styles = StyleSheet.create({
   },
   heroDivider: {
     height: 1,
-    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    backgroundColor: 'rgba(255, 255, 255, 0.09)',
     marginVertical: 14,
   },
   heroFlowRow: {
@@ -448,7 +465,7 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 8,
-    backgroundColor: 'rgba(16, 185, 129, 0.12)',
+    backgroundColor: Design.color.primaryWash,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -456,25 +473,25 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 8,
-    backgroundColor: 'rgba(239, 68, 68, 0.12)',
+    backgroundColor: Design.color.dangerWash,
     justifyContent: 'center',
     alignItems: 'center',
   },
   flowLabel: {
     fontSize: 10,
-    color: '#64748B',
+    color: Design.color.textMuted,
     fontWeight: '600',
   },
   flowAmountIn: {
     fontSize: 14,
     fontWeight: '800',
-    color: '#10B981',
+    color: Design.color.success,
     marginTop: 1,
   },
   flowAmountOut: {
     fontSize: 14,
     fontWeight: '800',
-    color: '#F43F5E',
+    color: Design.color.error,
     marginTop: 1,
   },
   flowVerticalDivider: {
@@ -492,12 +509,12 @@ const styles = StyleSheet.create({
   },
   gotCashButton: {
     flex: 1,
-    borderRadius: 12,
+    borderRadius: 8,
     overflow: 'hidden',
   },
   gaveCashButton: {
     flex: 1,
-    borderRadius: 12,
+    borderRadius: 8,
     overflow: 'hidden',
   },
   actionGradient: {
@@ -516,12 +533,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: '#0C1220',
+    backgroundColor: Design.color.surface,
     marginHorizontal: 16,
     marginVertical: 6,
-    borderRadius: 12,
+    borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#1E293B',
+    borderColor: Design.color.border,
     padding: 12,
   },
   rqLeft: {
@@ -535,14 +552,14 @@ const styles = StyleSheet.create({
     width: 30,
     height: 30,
     borderRadius: 8,
-    backgroundColor: 'rgba(245, 158, 11, 0.1)',
+    backgroundColor: Design.color.warningWash,
     justifyContent: 'center',
     alignItems: 'center',
   },
   rqTitle: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#F8FAFC',
+    color: '#F2F7F5',
   },
   rqSubtitle: {
     fontSize: 10,
@@ -557,7 +574,7 @@ const styles = StyleSheet.create({
   rqAmount: {
     fontSize: 13,
     fontWeight: '800',
-    color: '#F59E0B',
+    color: Design.color.warning,
   },
   ledgerHeader: {
     flexDirection: 'row',
@@ -575,24 +592,24 @@ const styles = StyleSheet.create({
   },
   sectionSubtitle: {
     fontSize: 11,
-    color: '#64748B',
+    color: Design.color.textMuted,
     marginTop: 2,
   },
   filterPills: {
     flexDirection: 'row',
-    backgroundColor: '#0F172A',
-    borderRadius: 8,
+    backgroundColor: Design.color.surface,
+    borderRadius: 7,
     padding: 2,
     borderWidth: 1,
-    borderColor: '#1E293B',
+    borderColor: Design.color.border,
   },
   miniPill: {
     paddingHorizontal: 9,
     paddingVertical: 4,
-    borderRadius: 6,
+    borderRadius: 5,
   },
   miniPillActive: {
-    backgroundColor: '#1E293B',
+    backgroundColor: Design.color.elevated,
   },
   miniPillText: {
     fontSize: 10,
@@ -606,14 +623,14 @@ const styles = StyleSheet.create({
   searchContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0C1220',
-    borderRadius: 10,
+    backgroundColor: '#11191A',
+    borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 8,
     marginHorizontal: 16,
     marginBottom: 8,
     borderWidth: 1,
-    borderColor: '#1E293B',
+    borderColor: '#253234',
   },
   searchIcon: {
     marginRight: 8,

@@ -14,6 +14,7 @@ import { useLedger } from '@/context/LedgerContext';
 import { Palette } from '@/constants/Colors';
 import { CONFIG } from '@/constants/Config';
 import { TransactionRow } from './TransactionRow';
+import { Design } from '@/constants/Design';
 
 interface PartyKhataModalProps {
   visible: boolean;
@@ -142,7 +143,7 @@ export const PartyKhataModal: React.FC<PartyKhataModalProps> = ({
 
             <View style={styles.balanceGrid}>
               <View style={styles.balanceCol}>
-                <Text style={styles.balanceLabel}>कुल कारोबार (Total Billed)</Text>
+                <Text style={styles.balanceLabel}>कुल बचत रकम (Total Billed)</Text>
                 <Text style={styles.balanceValue}>
                   {CONFIG.CURRENCY_SYMBOL} {totalInvoiced.toLocaleString('en-IN')}
                 </Text>
@@ -212,7 +213,7 @@ export const PartyKhataModal: React.FC<PartyKhataModalProps> = ({
           ) : (
             <View style={styles.emptyWrap}>
               <Ionicons name="receipt-outline" size={32} color="#334155" />
-              <Text style={styles.emptyText}>कुनै कारोबार भेटिएन (No Entries)</Text>
+              <Text style={styles.emptyText}>कुनै बचत प्रविष्टि भेटिएन (No Entries)</Text>
             </View>
           )}
         </ScrollView>
@@ -224,7 +225,7 @@ export const PartyKhataModal: React.FC<PartyKhataModalProps> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#06090F',
+    backgroundColor: Design.color.canvas,
   },
   header: {
     flexDirection: 'row',
@@ -233,15 +234,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 50,
     paddingBottom: 14,
-    backgroundColor: '#0B0F19',
+    backgroundColor: Design.color.surface,
     borderBottomWidth: 1,
-    borderBottomColor: '#1E293B',
+    borderBottomColor: Design.color.border,
   },
   backButton: {
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#1E293B',
+    backgroundColor: Design.color.elevated,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -266,7 +267,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: 'rgba(16, 185, 129, 0.12)',
+    backgroundColor: Design.color.primaryWash,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -277,12 +278,12 @@ const styles = StyleSheet.create({
     paddingBottom: 40,
   },
   heroCard: {
-    backgroundColor: '#0C121E',
-    borderRadius: 18,
+    backgroundColor: Design.color.surface,
+    borderRadius: Design.radius.xl,
     margin: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: '#1E293B',
+    borderColor: Design.color.border,
   },
   heroTop: {
     flexDirection: 'row',

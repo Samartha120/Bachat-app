@@ -12,6 +12,7 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class AuthResponse {
     private String token;
+    private String refreshToken;
     @Builder.Default
     private String tokenType = "Bearer";
     private Long userId;
@@ -19,4 +20,6 @@ public class AuthResponse {
     private String fullName;
     private Role role;
     private String companyName;
+    private boolean hasPinSetup;
+    private boolean biometricEnabled;
 }

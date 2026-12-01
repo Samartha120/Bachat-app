@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Palette } from '@/constants/Colors';
+import { Design } from '@/constants/Design';
 
 interface StatusBadgeProps {
   status: 'PAID' | 'PENDING' | 'OVERDUE';
@@ -43,7 +44,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 8,
     paddingVertical: 3,
-    borderRadius: 6,
+    borderRadius: Design.radius.sm,
     alignSelf: 'flex-start',
   },
   badgeSmall: {

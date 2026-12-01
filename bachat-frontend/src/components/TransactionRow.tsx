@@ -7,6 +7,7 @@ import { Palette } from '@/constants/Colors';
 import { useAuth } from '@/context/AuthContext';
 import { useLedger } from '@/context/LedgerContext';
 import { TransactionVoucherModal } from './TransactionVoucherModal';
+import { Design } from '@/constants/Design';
 
 interface TransactionRowProps {
   transaction: TransactionModel;
@@ -18,7 +19,7 @@ export const TransactionRow: React.FC<TransactionRowProps> = ({ transaction }) =
   const [modalVisible, setModalVisible] = useState(false);
 
   const isIncome = transaction.type === 'INCOME';
-  const amountColor = isIncome ? Palette.emerald : '#F43F5E';
+  const amountColor = isIncome ? Design.color.success : Design.color.error;
 
   const handleDelete = () => {
     Alert.alert(
@@ -53,21 +54,21 @@ export const TransactionRow: React.FC<TransactionRowProps> = ({ transaction }) =
         onPress={() => setModalVisible(true)}
         activeOpacity={0.7}
       >
-        {/* Karobar In/Out Arrow Icon */}
+        {/* Bachat In/Out Arrow Icon */}
         <View
           style={[
             styles.iconBox,
             {
               backgroundColor: isIncome
-                ? 'rgba(16, 185, 129, 0.12)'
-                : 'rgba(239, 68, 68, 0.12)',
+                ? Design.color.primaryWash
+                : Design.color.dangerWash,
             },
           ]}
         >
           <Ionicons
             name={isIncome ? 'arrow-down' : 'arrow-up'}
             size={18}
-            color={isIncome ? Palette.emerald : '#F43F5E'}
+            color={amountColor}
           />
         </View>
 
@@ -121,14 +122,14 @@ const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0D1322',
+    backgroundColor: Design.color.surface,
     paddingVertical: 12,
     paddingHorizontal: 14,
-    borderRadius: 14,
+    borderRadius: Design.radius.md,
     marginHorizontal: 16,
     marginVertical: 4,
     borderWidth: 1,
-    borderColor: '#1E293B',
+    borderColor: Design.color.border,
     shadowColor: '#000',
     shadowOpacity: 0.1,
     shadowRadius: 4,
@@ -154,7 +155,7 @@ const styles = StyleSheet.create({
   categoryTitle: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#F8FAFC',
+    color: Design.color.text,
     letterSpacing: -0.2,
   },
   metaRow: {
@@ -164,7 +165,7 @@ const styles = StyleSheet.create({
   },
   dateText: {
     fontSize: 11,
-    color: '#64748B',
+    color: Design.color.textMuted,
     fontWeight: '500',
   },
   metaDot: {
@@ -174,7 +175,7 @@ const styles = StyleSheet.create({
   },
   customerName: {
     fontSize: 11,
-    color: '#94A3B8',
+    color: Design.color.textSecondary,
     fontWeight: '600',
     flexShrink: 1,
   },

@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, Dimensions } from 'react-native';
 import { BarChart } from 'react-native-gifted-charts';
 import { Palette } from '@/constants/Colors';
 import { ChartDataPoint } from '@/context/LedgerContext';
+import { Design } from '@/constants/Design';
 
 interface FinancialChartProps {
   incomeData: ChartDataPoint[];
@@ -100,13 +101,13 @@ export const FinancialChart: React.FC<FinancialChartProps> = ({
 
 const styles = StyleSheet.create({
   container: {
-    backgroundColor: Palette.cardDark,
-    borderRadius: 14,
-    padding: 14,
+    backgroundColor: Design.color.surface,
+    borderRadius: Design.radius.md,
+    padding: 16,
     marginHorizontal: 16,
     marginVertical: 8,
     borderWidth: 1,
-    borderColor: Palette.borderDark,
+    borderColor: Design.color.border,
     shadowColor: '#000',
     shadowOpacity: 0.12,
     shadowRadius: 6,
@@ -126,7 +127,7 @@ const styles = StyleSheet.create({
   },
   subtitle: {
     fontSize: 11,
-    color: '#64748B',
+    color: Design.color.textMuted,
     marginTop: 1,
   },
   legend: {

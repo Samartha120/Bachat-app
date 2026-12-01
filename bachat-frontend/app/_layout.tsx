@@ -9,6 +9,7 @@ import 'react-native-reanimated';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { LedgerProvider } from '@/context/LedgerContext';
 import { AuthGate } from '@/components/AuthGate';
+import { Design } from '@/constants/Design';
 
 export {
   ErrorBoundary,
@@ -24,11 +25,11 @@ const BachatTheme = {
   ...DarkTheme,
   colors: {
     ...DarkTheme.colors,
-    background: '#06090F',
-    card: '#0B0F19',
-    text: '#F8FAFC',
-    border: '#1E293B',
-    primary: '#10B981',
+    background: Design.color.canvas,
+    card: Design.color.surface,
+    text: Design.color.text,
+    border: Design.color.border,
+    primary: Design.color.primary,
   },
 };
 
@@ -37,8 +38,8 @@ function RootNavigation() {
 
   if (isLoading) {
     return (
-      <View style={{ flex: 1, backgroundColor: '#06090F', justifyContent: 'center', alignItems: 'center' }}>
-        <ActivityIndicator size="large" color="#10B981" />
+      <View style={{ flex: 1, backgroundColor: Design.color.canvas, justifyContent: 'center', alignItems: 'center' }}>
+        <ActivityIndicator size="large" color={Design.color.primaryBright} />
       </View>
     );
   }

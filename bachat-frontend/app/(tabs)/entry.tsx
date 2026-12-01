@@ -19,6 +19,7 @@ import { HeaderBranding } from '@/components/HeaderBranding';
 import { useLedger } from '@/context/LedgerContext';
 import { CONFIG } from '@/constants/Config';
 import { Palette } from '@/constants/Colors';
+import { Design } from '@/constants/Design';
 
 const PAYMENT_MODES = [
   { id: 'CASH', label: 'Cash (नगद)', icon: 'cash-outline' },
@@ -130,7 +131,7 @@ export default function FastDataEntryScreen() {
 
       if (success) {
         Alert.alert(
-          'Karobar Recorded',
+          'Bachat Recorded',
           `Successfully saved ${type === 'INCOME' ? 'रकम आयो' : 'रकम गयो'} of ${CONFIG.CURRENCY_SYMBOL} ${rawAmount.toLocaleString('en-IN')}.`,
           [
             {
@@ -169,7 +170,7 @@ export default function FastDataEntryScreen() {
           keyboardShouldPersistTaps="handled"
         >
           {/* Header */}
-          <HeaderBranding subtitle="नयाँ कारोबार (Record Transaction)" />
+          <HeaderBranding subtitle="नयाँ बचत प्रविष्टि (Record Transaction)" />
 
           {/* Inflow vs Outflow Big Tactile Selector */}
           <View style={styles.typeSelectorContainer}>
@@ -514,7 +515,7 @@ export default function FastDataEntryScreen() {
                 style={{ marginRight: 8 }}
               />
               <Text style={styles.submitBtnText}>
-                {isSubmitting ? 'Saving to Bachat...' : 'Save Karobar Entry (सुरक्षित गर्नुहोस्)'}
+                {isSubmitting ? 'Saving to Bachat...' : 'Save Bachat Entry (सुरक्षित गर्नुहोस्)'}
               </Text>
             </LinearGradient>
           </TouchableOpacity>
@@ -527,7 +528,7 @@ export default function FastDataEntryScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#06090F',
+    backgroundColor: Design.color.canvas,
   },
   container: {
     flex: 1,
@@ -539,11 +540,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     marginHorizontal: 16,
     marginVertical: 10,
-    backgroundColor: '#0F172A',
-    borderRadius: 14,
+    backgroundColor: Design.color.surface,
+    borderRadius: Design.radius.md,
     padding: 4,
     borderWidth: 1,
-    borderColor: '#1E293B',
+    borderColor: Design.color.border,
   },
   typeBtn: {
     flex: 1,
@@ -568,18 +569,18 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
   amountInputCard: {
-    backgroundColor: '#0D1322',
-    borderRadius: 16,
+    backgroundColor: Design.color.surface,
+    borderRadius: Design.radius.lg,
     padding: 16,
     marginHorizontal: 16,
     marginVertical: 6,
     borderWidth: 1,
-    borderColor: '#1E293B',
+    borderColor: Design.color.border,
   },
   fieldLabel: {
     fontSize: 10,
     fontWeight: '800',
-    color: '#64748B',
+    color: Design.color.textMuted,
     letterSpacing: 0.5,
     marginBottom: 6,
   },
@@ -597,7 +598,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 32,
     fontWeight: '900',
-    color: '#F8FAFC',
+    color: Design.color.text,
     padding: 0,
   },
   quickAmountRow: {
@@ -624,7 +625,7 @@ const styles = StyleSheet.create({
   },
   formSection: {
     marginHorizontal: 16,
-    marginVertical: 8,
+    marginVertical: Design.space.md,
   },
   partyHeaderRow: {
     flexDirection: 'row',
@@ -800,28 +801,28 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   textInput: {
-    backgroundColor: '#0D1322',
+    backgroundColor: Design.color.surface,
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 9,
     borderWidth: 1,
-    borderColor: '#1E293B',
-    color: '#F8FAFC',
+    borderColor: Design.color.border,
+    color: Design.color.text,
     fontSize: 13,
   },
   notesInput: {
-    backgroundColor: '#0D1322',
+    backgroundColor: Design.color.surface,
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 9,
     borderWidth: 1,
-    borderColor: '#1E293B',
-    color: '#F8FAFC',
+    borderColor: Design.color.border,
+    color: Design.color.text,
     fontSize: 13,
     minHeight: 46,
   },
   submitBtn: {
-    borderRadius: 14,
+    borderRadius: Design.radius.md,
     overflow: 'hidden',
     marginHorizontal: 16,
     marginTop: 14,

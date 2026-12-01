@@ -18,6 +18,7 @@ import { StatusBadge } from '@/components/StatusBadge';
 import { useLedger } from '@/context/LedgerContext';
 import { CONFIG } from '@/constants/Config';
 import { Palette } from '@/constants/Colors';
+import { Design } from '@/constants/Design';
 import { TransactionModel } from '@/services/mockData';
 
 export default function ReceivablesScreen() {
@@ -287,7 +288,7 @@ export default function ReceivablesScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#080C15',
+    backgroundColor: Design.color.canvas,
   },
   container: {
     flex: 1,
@@ -296,14 +297,14 @@ const styles = StyleSheet.create({
     paddingBottom: 40,
   },
   alertHubCard: {
-    backgroundColor: '#151C2C',
+    backgroundColor: Design.color.surface,
     marginHorizontal: 16,
     marginVertical: 10,
-    borderRadius: 14,
+    borderRadius: Design.radius.lg,
     padding: 16,
     borderWidth: 1,
-    borderColor: 'rgba(239, 68, 68, 0.35)',
-    shadowColor: '#EF4444',
+    borderColor: 'rgba(201, 76, 76, 0.35)',
+    shadowColor: Design.color.error,
     shadowOpacity: 0.15,
     shadowRadius: 8,
     elevation: 3,
@@ -317,7 +318,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 10,
-    backgroundColor: '#EF4444',
+    backgroundColor: Design.color.error,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 12,
@@ -335,11 +336,11 @@ const styles = StyleSheet.create({
   },
   alertStatsRow: {
     flexDirection: 'row',
-    backgroundColor: '#0B0F19',
+    backgroundColor: Design.color.canvas,
     borderRadius: 10,
     padding: 12,
     borderWidth: 1,
-    borderColor: '#1E293B',
+    borderColor: Design.color.border,
   },
   alertStatBox: {
     flex: 1,
@@ -369,11 +370,11 @@ const styles = StyleSheet.create({
   },
   filterSegment: {
     flexDirection: 'row',
-    backgroundColor: '#0F172A',
+    backgroundColor: Design.color.surface,
     borderRadius: 12,
     padding: 3,
     borderWidth: 1,
-    borderColor: '#1E293B',
+    borderColor: Design.color.border,
     marginHorizontal: 16,
     marginVertical: 6,
   },
@@ -384,7 +385,7 @@ const styles = StyleSheet.create({
     borderRadius: 9,
   },
   segmentBtnActive: {
-    backgroundColor: '#1E293B',
+    backgroundColor: Design.color.elevated,
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.08)',
   },
@@ -400,7 +401,7 @@ const styles = StyleSheet.create({
   copiedToast: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(16, 185, 129, 0.15)',
+    backgroundColor: Design.color.primaryWash,
     borderWidth: 1,
     borderColor: Palette.emerald,
     borderRadius: 10,
@@ -421,12 +422,12 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   invoiceCard: {
-    backgroundColor: Palette.cardDark,
-    borderRadius: 14,
+    backgroundColor: Design.color.surface,
+    borderRadius: Design.radius.lg,
     padding: 14,
     marginVertical: 6,
     borderWidth: 1,
-    borderColor: Palette.borderDark,
+    borderColor: Design.color.border,
     shadowColor: '#000',
     shadowOpacity: 0.12,
     shadowRadius: 4,
@@ -434,7 +435,7 @@ const styles = StyleSheet.create({
   },
   invoiceCardOverdue: {
     borderColor: 'rgba(239, 68, 68, 0.3)',
-    backgroundColor: '#131A29',
+    backgroundColor: Design.color.elevatedSoft,
   },
   cardTopRow: {
     flexDirection: 'row',
@@ -488,7 +489,7 @@ const styles = StyleSheet.create({
     marginTop: 10,
     paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: '#1E293B',
+    borderTopColor: Design.color.border,
   },
   actionButtonOutline: {
     flex: 1,

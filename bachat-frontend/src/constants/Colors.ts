@@ -3,27 +3,29 @@
  * Tailored for Shrestha Services Executive Financial Suite
  */
 
-const tintColorLight = '#059669'; // Emerald
-const tintColorDark = '#10B981'; // Bright Emerald
+const tintColorLight = '#168A65';
+const tintColorDark = '#2BA879';
 
 export const Palette = {
-  // Deep Slate / Zinc Dark Theme Canvas
-  canvasDark: '#080C15',
-  cardDark: '#111726',
-  cardDarkHover: '#182136',
-  borderDark: '#1E293B',
-  borderDarkLight: '#2D3A54',
+  // Deep midnight navy & dark surfaces
+  canvasDark: '#101820',
+  cardDark: '#18232D',
+  cardDarkHover: '#202D38',
+  surfaceElevated: '#202D38',
+  borderDark: '#2C3944',
+  borderDarkLight: '#3A4B57',
 
   // Light Theme Canvas
-  canvasLight: '#F8FAFC',
+  canvasLight: '#F4F7F6',
   cardLight: '#FFFFFF',
   cardLightHover: '#F1F5F9',
   borderLight: '#E2E8F0',
 
-  // Financial Semantics
-  emerald: '#10B981',
-  emeraldMuted: 'rgba(16, 185, 129, 0.12)',
-  emeraldDark: '#059669',
+  // Financial Semantics & Accents
+  emerald: '#168A65',
+  mint: '#8ED6B5',
+  emeraldMuted: 'rgba(22, 138, 101, 0.14)',
+  emeraldDark: '#168A65',
 
   indigo: '#6366F1',
   indigoMuted: 'rgba(99, 102, 241, 0.12)',
@@ -31,13 +33,13 @@ export const Palette = {
   amber: '#F59E0B',
   amberMuted: 'rgba(245, 158, 11, 0.12)',
 
-  rose: '#EF4444',
-  roseMuted: 'rgba(239, 68, 68, 0.14)',
+  rose: '#C94C4C',
+  roseMuted: 'rgba(201, 76, 76, 0.13)',
 
   // Typography
-  textPrimaryDark: '#F8FAFC',
-  textSecondaryDark: '#94A3B8',
-  textMutedDark: '#64748B',
+  textPrimaryDark: '#F4F6F8',
+  textSecondaryDark: '#A6B0BA',
+  textMutedDark: '#788591',
 
   textPrimaryLight: '#0F172A',
   textSecondaryLight: '#475569',

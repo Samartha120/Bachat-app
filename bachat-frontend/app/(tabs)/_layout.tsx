@@ -3,17 +3,18 @@ import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Palette } from '@/constants/Colors';
 import { Platform } from 'react-native';
+import { Design } from '@/constants/Design';
 
 export default function TabLayout() {
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: Palette.emerald,
-        tabBarInactiveTintColor: '#64748B',
+        tabBarActiveTintColor: Design.color.primaryBright,
+        tabBarInactiveTintColor: Design.color.textMuted,
         tabBarStyle: {
-          backgroundColor: '#0B0F19',
-          borderTopColor: '#1E293B',
+          backgroundColor: Design.color.canvas,
+          borderTopColor: Design.color.border,
           borderTopWidth: 1,
           height: Platform.OS === 'ios' ? 84 : 64,
           paddingBottom: Platform.OS === 'ios' ? 24 : 8,
@@ -21,7 +22,8 @@ export default function TabLayout() {
         },
         tabBarLabelStyle: {
           fontSize: 11,
-          fontWeight: '600',
+          fontWeight: '700',
+          letterSpacing: 0.1,
         },
       }}
     >
